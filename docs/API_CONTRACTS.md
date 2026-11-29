@@ -1,0 +1,59 @@
+# API contracts (v1)
+
+Base path `/api`. JSON in and out. The server verifies the session (provider per DECISIONS O-03) and takes the actor and role from it, never from the request. Do not add an endpoint that is not listed without asking.
+
+Error shape for every failure: `{ "error": { "code": "<snake_case>", "message": "<human text>" } }`.
+Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict`, `422 rule_violation`.
+
+| Method and path | Role | Request | Success | Errors |
+|---|---|---|---|---|
+| `POST /jobs` | C | `service_id`, `location {lat,lng}`, `service_address?`, `flat_id?`, `drive_id?`, `scheduled_for?`, `before_photo_path?` | 201 `{job_id, status, expires_at}` | 403 not approved member for drive; 409 drive not collecting; 422 service inactive |
+| `POST /jobs/{id}/cancel` | C, W | `reason` | 200 `{status}` | 409 transition not allowed |
+| `POST /jobs/{id}/claim` | W | none | 200 job (full) | 403 not eligible; 409 `already_taken` |
+| `POST /jobs/{id}/arrive` | W | `otp` | 200 `{status}` | 422 `wrong_otp` |
+| `POST /jobs/{id}/revisions` | W | `proposed_amount` (new total), `reason`, `photo_path?` | 201 `{revision_id}` | 409 transition not allowed |
+| `POST /revisions/{id}/respond` | C | `decision` approve or reject | 200 `{status, final_price}` | 409 already responded |
+| `POST /jobs/{id}/complete` | W | `after_photo_path` | 200 `{status}` | 422 photo required |
+| `POST /jobs/{id}/pay` | C | none | 201 `{payment_id, gateway_order}` | 409 already paid |
+| `POST /webhooks/{provider}` | provider | provider payload | 200 always after signature check and dedupe | 400 bad signature |
+| `POST /jobs/{id}/warranty-claims` | C | `reason`, `claim_photo_path?` | 201 `{claim_id}` | 409 hold already released or claim exists |
+| `POST /jobs/{id}/ratings` | C | `score` 1-5, `comment?` | 201 | 409 already rated; 422 job not payable-complete |
+| `POST /jobs/{id}/disputes` | C, W | `reason`, `evidence_paths?` | 201 `{dispute_id}` | 409 transition not allowed |
+| `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | none |
+| `POST /societies/{id}/members` | C | `flat_id` | 201 `{member_id, status: "pending"}` | 409 already requested |
+| `POST /members/{id}/decision` | A | `decision` approve or reject | 200 `{status}` | 403 not this society's admin |
+| `POST /drives` | A | `skill_id`, `scheduled_date`, `expires_at` | 201 `{drive_id, share_link_token}` | 422 invalid dates |
+| `POST /drives/{id}/claim` | W | none | 200 drive | 403 not eligible; 409 `already_taken` |
+| `POST /workers/me/availability` | W | `is_available`, `location?` | 200 | none |
+| `POST /ops/claims/{id}/decision` | O | `decision` approve or reject | 200 | 409 already decided |
+| `POST /ops/claims/{id}/assign-rework` | O | `worker_id` | 200 | 422 worker not eligible |
+| `POST /ops/disputes/{id}/resolve` | O | `resolution`, `refund_amount?` | 200 | 409 already resolved |
+
+## Read, file, and internal endpoints
+| Method and path | Role | Request | Success | Errors |
+|---|---|---|---|---|
+| `GET /me` | any | none | 200 `{id, full_name, role}` | 401 |
+| `GET /me/offers` | W | none | 200 `[ {offer_id, job_id, service, approx_distance_km, offered_price, expires_at} ]` (redacted) | none |
+| `GET /me/jobs` | C, W | optional `status` | 200 list of own jobs | none |
+| `GET /jobs/{id}` | C, W | none | 200 job view for the caller's role (a worker sees customer details only when holding the job); calls `advance_wave` for an open job | 403, 404 |
+| `GET /jobs/{id}/messages` | C, W | none | 200 list | 403 |
+| `POST /jobs/{id}/messages` | C, W | `body?`, `attachment_key?` | 201 | 403; 422 channel closed |
+| `GET /drives/open` | W | none | 200 nearby open drives, redacted | none |
+| `GET /societies/{id}/drives` | A, C (approved) | none | 200 list | 403 |
+| `GET /ops/claims` | O | optional `status` | 200 list | 403 |
+| `GET /ops/disputes` | O | optional `status` | 200 list | 403 |
+| `GET /ops/incidents` | O | optional `status` | 200 list | 403 |
+| `POST /uploads/presign` | C, W | `job_id`, `purpose`, `content_type`, `size` | 201 `{upload_url, object_key, expires_in}` | 403 not on this job; 422 type, size, or state not allowed |
+| `POST /files/sign-read` | C, W, A, O | `object_key` | 200 `{url, expires_in}` | 403 caller cannot read the owning row; 404 unknown key |
+| `POST /internal/tick` | scheduler | none; header `Authorization: Bearer <CRON_SECRET>` | 200 `{steps}` | 401 |
+
+Where an endpoint above takes a file reference (`before_photo_path`, `after_photo_path`, `photo_path`, `claim_photo_path`, `evidence_paths`, `attachment_key`), the value is an R2 object key from `/uploads/presign`. The server verifies it with HEAD before saving.
+The request field `attachment_key` maps to the column `job_messages.attachment_path`.
+
+## Delivery of updates
+v1 has no realtime service. Workers poll `GET /me/offers` and customers poll `GET /jobs/{id}` every 3 seconds while the screen is open. Upgrading to push or streaming is an open decision (DECISIONS O-14).
+
+## Conventions
+- Amounts never appear in request bodies except `proposed_amount` on a revision.
+- Write endpoints are safe to retry: a repeated call returns the same result or a documented 409.
+- The actor is never a request field.

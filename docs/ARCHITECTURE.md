@@ -1,0 +1,73 @@
+# Architecture
+
+## Components
+- **Next.js app** (App Router): customer, worker, society admin, and ops screens, plus route handlers under `app/api`. This is the only thing that talks to the database and to R2.
+- **Neon Postgres + PostGIS**: all state. Business rules live in SQL functions so each is one atomic call.
+- **Cloudflare R2** (private bucket): photos and attachments. Browsers upload and download only through presigned URLs the server issues.
+- **Auth provider**: identity (not chosen, see DECISIONS O-03). The server verifies the session, then passes the actor to the database.
+- **Scheduler**: an external trigger calls `POST /api/internal/tick` every minute (see DECISIONS P-14). No in-database timers.
+- **External services** (providers not chosen yet, see DECISIONS): payment gateway and payouts, KYC, maps, push notifications.
+
+## How a request reaches the database
+1. Route handler verifies the session and reads `user_id` and `role`.
+2. It opens one transaction and runs `select set_config('app.user_id', <id>, true), set_config('app.role', <role>, true)` first, then the work. The `true` makes the settings transaction-local so nothing leaks to the next request on a pooled connection.
+3. It calls one SQL function. The function reads the actor from `app_user_id()` and `app_role()`; it never takes the actor as a parameter.
+4. Runtime uses role `giggs_app`. Migrations use `giggs_owner`, which owns the tables and functions.
+
+## Database functions (names are fixed; do not rename or add others without asking)
+| Function | Caller | What it does |
+|---|---|---|
+| `app_user_id()` | any | Returns the actor id from the transaction setting, null if unset |
+| `app_role()` | any | Returns the actor role from the transaction setting, null if unset |
+| `transition_job(job_id, to_status, metadata)` | any allowed role | Validates the transition against `STATE_MACHINE.md`, applies it, trigger logs `job_events` |
+| `claim_job(job_id)` | worker | Atomic first-claim-wins (below) |
+| `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |
+| `advance_wave(job_id)` | customer poll, scheduler | Idempotent: if the current wave has expired and the job is still `open`, create the next wave of offers |
+| `create_payment_attempt(job_id)` | customer | Computes amounts per `MONEY_FLOW.md`, inserts the payment row |
+| `record_webhook_event(provider, external_event_id, event_type, payload)` | server only | Inserts the event; returns whether it was new |
+| `apply_payment_success(payment_id)` | server only | Creates the warranty hold, queues payouts, transitions the job |
+| `release_warranty_hold(job_id)` | scheduler | Releases the hold if no claim exists and the window has passed |
+| `file_warranty_claim(job_id, reason, photo_key)` | customer | Locks the hold row, creates the claim if still allowed |
+| `assign_rework(claim_id, worker_id)` | ops | Assigns the rework worker, transitions to `rework_in_progress` |
+| `expire_stale()` | scheduler | Expires open jobs, queued drive jobs, drives, stale offers |
+
+## Dispatch
+1. Booking inserts a job (`open`) and wave 1 offers in one transaction.
+2. Eligible workers: `is_available`, `kyc_status = 'verified'`, `last_seen_at` within the freshness window, skill matches the service, `skill_level >= services.required_level`, within the wave radius, rating at or above the wave minimum.
+3. Offers are rows in `job_offers` with `expires_at`. Workers see only a redacted offer: service, approximate distance, price.
+4. Wave config (provisional starting values, tune with pilot data): wave 1 radius 3000 m, min rating 4.0, ttl 30 s; wave 2 radius 6000 m, min rating 3.5, ttl 60 s; the final wave repeats every 60 s until the job expires.
+5. Job `expires_at` for on-demand is `created_at + 3 hours`.
+6. Delivery in v1 is polling: workers poll `GET /me/offers`, customers poll `GET /jobs/{id}`, every 3 seconds while the screen is open. The customer's poll calls `advance_wave`, and the minute tick calls it as a backstop.
+
+## Claim (the concurrency-critical path)
+`claim_job(job_id)` runs in one transaction:
+1. Check the actor has a `sent`, unexpired offer for this job and is still eligible.
+2. `UPDATE jobs SET status='assigned', worker_id=<actor>, claimed_at=now() WHERE id=<job> AND status='open' RETURNING *`.
+3. Zero rows: mark the actor's offer `already_taken`, return conflict. One row: mark the offer `accepted`, mark other offers `already_taken`, create the arrival OTP (store only the hash), return the full job.
+4. Exactly one caller can win. This must be proven by the concurrency test in `TASKS.md`.
+
+## Drive claim
+`claim_drive(drive_id)`: `UPDATE drives SET status='assigned', claimed_by_worker_id=<actor>, claimed_at=now() WHERE id=<drive> AND status='open' RETURNING *`. On success, in the same transaction, move every job of that drive from `queued_for_drive` to `assigned` with `worker_id` set. A trigger or check enforces `services.skill_id = drives.skill_id` for drive jobs.
+
+## Files (R2)
+- Flow: client asks `POST /uploads/presign` -> server checks role, job, state -> returns a presigned PUT -> client uploads straight to R2 -> client sends the object key with the next action (for example `complete`) -> server HEADs the object and checks prefix, type, size -> saves the key.
+- Reading: client asks `POST /files/sign-read` with a key -> server finds the row that owns the key, checks the actor can read that row -> returns a presigned GET.
+- Rules are in `.agents/rules/storage.md`.
+- One-time bucket setup: private bucket; API token scoped to this bucket; CORS rule for the app origin allowing only PUT and GET (browser access to presigned URLs fails without CORS).
+
+## Scheduled work (`POST /api/internal/tick`, every minute, bearer-secret protected, idempotent)
+- Every tick: `expire_stale()`, `advance_wave` for open jobs, no-show check.
+- Every 5th tick: `release_warranty_hold` for holds past `release_at`.
+- Daily: retention cleanup. Delete R2 objects past the retention window, then clear the keys and old message and incident data.
+- Each step is safe to run twice. The tick returns what it did so a missed minute can be audited.
+
+## Environments
+- Local and CI: Postgres + PostGIS in Docker for `db:reset` and `db:test` (deterministic, no cold starts).
+- Staging and preview: Neon branches. Every migration must also apply cleanly on a branch.
+- Neon compute may suspend when idle, so the first query after a pause can be slower. Nothing may depend on in-database timers.
+
+## Configuration
+All tunables (wave config, freshness window, no-show grace, retention days, warranty hours, split bps, presign TTLs, upload max bytes, poll interval) live in one shared config module and the payment row's bps snapshot. Never inline them.
+
+## Contact and privacy
+No raw phone numbers are exposed between customer and worker in v1. They talk through in-app job messages. Messages close when the job channel closes.
