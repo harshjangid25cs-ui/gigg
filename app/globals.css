@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+:root {
+  --top-bar-height: calc(var(--spacing-tap-min) + var(--spacing-sm));
+  --bottom-nav-height: calc(var(--spacing-tap-min) + var(--spacing-sm));
+  --rail-width: calc(var(--spacing-2xl) + var(--spacing-xl));
+  --sidebar-width: calc(var(--spacing-2xl) * 5);
+  --sos-size: calc(var(--spacing-tap-min) + var(--spacing-sm));
+  --spinner-size: calc(var(--spacing-md) + var(--spacing-xs));
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    font-family: var(--font-body-md, "Inter", "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", system-ui, sans-serif);
+    background-color: var(--color-neutral);
+    color: var(--color-primary);
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-tertiary) !important;
+    outline-offset: 2px !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
