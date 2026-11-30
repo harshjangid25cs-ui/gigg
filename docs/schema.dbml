@@ -434,7 +434,8 @@ Table payouts {
     job_id
     recipient_user_id
     status
-    (payment_id, payout_type) [note: 'Postgres: CREATE UNIQUE INDEX idx_unique_core_payout ON payouts(payment_id, payout_type) WHERE payout_type IN (worker_initial, warranty_hold_release)']
+    (payment_id, payout_type) [note: 'Postgres: CREATE UNIQUE INDEX idx_unique_core_payout ON payouts(payment_id, payout_type) WHERE payout_type IN (\'worker_initial\', \'warranty_hold_release\', \'society_admin_commission\')']
+    claim_id [note: 'Postgres: CREATE UNIQUE INDEX idx_unique_rework_payout ON payouts(claim_id) WHERE payout_type = \'rework_worker\'']
   }
 }
 

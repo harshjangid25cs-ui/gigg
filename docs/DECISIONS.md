@@ -7,6 +7,8 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - D-02 Stack: Next.js, Neon Postgres with PostGIS, Cloudflare R2 for files. The browser never connects to the database.
 - D-03 Job statuses and tables are exactly those in `docs/schema.dbml`.
 - D-04 Query layer and driver: Kysely on the standard `pg` Pool (the same driver locally and on Neon). Use Kysely's sql template for PostGIS and for calling the SQL functions. Run route handlers on the Node.js runtime, not Edge. No ORM (no Prisma, no Drizzle), because the business rules live in SQL functions. Migrations: plain SQL files with dbmate (P-20). Types: kysely-codegen against the local Docker database after db:reset, written to types/database.ts (never hand-edit it; map PostGIS geography columns to a small custom type, never `any`). Connections: DATABASE_URL (runtime, role giggs_app, Neon pooled connection string) and MIGRATION_DATABASE_URL (migrations, role giggs_owner, Neon direct connection), both validated with zod.
+- D-05 `users.id` type (unblocking T01 while keeping `O-03` open): `users.id` is `uuid primary key default gen_random_uuid()` owned by Giggs, independent of whichever auth provider is chosen in `O-03`. External auth subject mapping will be added when `O-03` is resolved.
+- D-06 Neon branch & local test isolation (resolves O-15): Neon `dev` branch created; migrations are never run against production. All local T01 work and tests run strictly against the local Docker PostGIS container on port 5433 (enforced by `assert-local-db`). Neon runtime login roles will be created via SQL inheriting `giggs_app` (never via the Neon Console UI) so they never receive `neon_superuser`.
 
 ## Provisional defaults
 - P-01 Warranty window is 48 hours (some copy said 36; use 48).
@@ -36,7 +38,7 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 ## Open (no default): stop and ask
 - O-01 Payment gateway and payout provider
 - O-02 KYC provider
-- O-03 Auth provider. Must support phone OTP, a server-set role, and a stable user id type (the type decides `users.id`)
+- O-03 Auth provider. Must support phone OTP and a server-set role; external auth subject mapping will link to `users.id` (`uuid`, see D-05).
 - O-04 Maps provider
 - O-05 GST and tax treatment of the platform fee and gateway fee
 - O-06 Cancellation fee after a worker is assigned
@@ -47,4 +49,3 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - O-11 Masked calling, if ever added
 - O-12 Hosting platform (decides runtime limits and which scheduler can call the tick)
 - O-14 Realtime or push upgrade beyond polling, including notifying a worker whose app is closed
-- O-15 Create a dev branch in Neon and point .neon at it before T01. Never run migrations against production.

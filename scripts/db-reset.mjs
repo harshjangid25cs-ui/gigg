@@ -1,5 +1,14 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { assertLocalDbUrl } from "./assert-local-db.mjs";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, "..");
+
+const LOCAL_MIGRATION_URL =
+  "postgres://postgres:postgres@localhost:5433/giggs_dev?sslmode=disable";
 
 console.log("[db:reset] Running safety guard: asserting target database host is strictly local...");
 if (process.env.DATABASE_URL) {
@@ -8,14 +17,14 @@ if (process.env.DATABASE_URL) {
 if (process.env.MIGRATION_DATABASE_URL) {
   assertLocalDbUrl(process.env.MIGRATION_DATABASE_URL);
 }
-assertLocalDbUrl("postgres://postgres:postgres@localhost:5433/giggs_dev");
+assertLocalDbUrl(LOCAL_MIGRATION_URL);
 console.log("[db:reset] Safety guard passed: local environment confirmed.");
 
 console.log("[db:reset] Stopping and removing existing database container and volumes...");
-execSync("docker compose down -v", { stdio: "inherit" });
+execSync("docker compose down -v", { stdio: "inherit", cwd: rootDir });
 
 console.log("[db:reset] Starting Postgres + PostGIS container (port 5433 -> 5432)...");
-execSync("docker compose up -d", { stdio: "inherit" });
+execSync("docker compose up -d", { stdio: "inherit", cwd: rootDir });
 
 console.log("[db:reset] Waiting for database healthcheck...");
 const maxAttempts = 30;
@@ -37,11 +46,10 @@ while (attempts < maxAttempts) {
     } else {
       console.log(`[db:reset] Status: ${status} (Attempt ${attempts}/${maxAttempts})...`);
     }
-  } catch (err) {
+  } catch {
     console.log(`[db:reset] Inspect failed, container may still be starting... (Attempt ${attempts}/${maxAttempts})`);
   }
 
-  // Sleep 1 second synchronously
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
 }
 
@@ -49,3 +57,31 @@ if (!healthy) {
   console.error("[db:reset] ERROR: Database failed to reach healthy status within timeout.");
   process.exit(1);
 }
+
+console.log("[db:reset] Applying migrations with dbmate...");
+const dbmateCli = path.join(rootDir, "node_modules", "dbmate", "dist", "cli.js");
+execFileSync(
+  process.execPath,
+  [
+    dbmateCli,
+    "--env",
+    "MIGRATION_DATABASE_URL",
+    "--migrations-dir",
+    "./db/migrations",
+    "--no-dump-schema",
+    "--wait",
+    "--wait-timeout",
+    "30s",
+    "up",
+  ],
+  {
+    stdio: "inherit",
+    cwd: rootDir,
+    env: {
+      ...process.env,
+      MIGRATION_DATABASE_URL: LOCAL_MIGRATION_URL,
+    },
+  }
+);
+
+console.log("[db:reset] Clean reset and migrations completed successfully.");
