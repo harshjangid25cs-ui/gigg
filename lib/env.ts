@@ -5,15 +5,18 @@ export const envSchema = z.object({
   MIGRATION_DATABASE_URL: z.url(),
 });
 
-export type Env = z.infer<typeof envSchema>;
+export const runtimeEnvSchema = z.object({
+  DATABASE_URL: z.url(),
+});
 
-/**
- * Validates runtime environment variables.
- * Guarantees that sensitive credential strings (such as database passwords)
- * are NEVER printed to logs or included in error messages.
- */
-export function getEnv(envSource: Record<string, string | undefined> = process.env): Env {
-  const parsed = envSchema.safeParse(envSource);
+export type Env = z.infer<typeof envSchema>;
+export type RuntimeEnv = z.infer<typeof runtimeEnvSchema>;
+
+function parseSanitizedEnv<TSchema extends z.ZodType>(
+  schema: TSchema,
+  envSource: Record<string, string | undefined>
+): z.infer<TSchema> {
+  const parsed = schema.safeParse(envSource);
   if (!parsed.success) {
     // Extract only paths and standard messages, NEVER exposing raw input values
     const sanitizedIssues = parsed.error.issues.map((issue) => ({
@@ -26,4 +29,20 @@ export function getEnv(envSource: Record<string, string | undefined> = process.e
     throw new Error(safeErrorMsg);
   }
   return parsed.data;
+}
+
+/**
+ * Validates full tooling/migration environment variables (`DATABASE_URL` + `MIGRATION_DATABASE_URL`).
+ * Guarantees that sensitive credential strings are NEVER printed to logs or error messages.
+ */
+export function getEnv(envSource: Record<string, string | undefined> = process.env): Env {
+  return parseSanitizedEnv(envSchema, envSource);
+}
+
+/**
+ * Validates runtime-only environment variables (`DATABASE_URL` only).
+ * Used by server runtime code (`lib/db.ts`) so runtime never requires migration credentials.
+ */
+export function getRuntimeEnv(envSource: Record<string, string | undefined> = process.env): RuntimeEnv {
+  return parseSanitizedEnv(runtimeEnvSchema, envSource);
 }

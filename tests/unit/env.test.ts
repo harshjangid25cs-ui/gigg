@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { envSchema, getEnv } from "@/lib/env";
+import { envSchema, getEnv, getRuntimeEnv, runtimeEnvSchema } from "@/lib/env";
 
 describe("Environment Variables Validation (Zod 4)", () => {
   it("passes with valid postgres connection URLs using port 5433", () => {
     const validEnv = {
-      DATABASE_URL: "postgres://postgres:postgres@localhost:5433/giggs_dev",
-      MIGRATION_DATABASE_URL: "postgres://postgres:postgres@localhost:5433/giggs_dev",
+      DATABASE_URL: "postgres://giggs_app_local:giggs_app_local@localhost:5433/giggs_dev?sslmode=disable",
+      MIGRATION_DATABASE_URL: "postgres://postgres:postgres@localhost:5433/giggs_dev?sslmode=disable",
     };
 
     const parsed = envSchema.safeParse(validEnv);
@@ -36,12 +36,22 @@ describe("Environment Variables Validation (Zod 4)", () => {
     }
   });
 
-  it("fails when MIGRATION_DATABASE_URL is missing", () => {
+  it("fails when MIGRATION_DATABASE_URL is missing in getEnv()", () => {
     const invalidEnv = {
       DATABASE_URL: "postgres://postgres:postgres@localhost:5433/giggs_dev",
     };
 
     const parsed = envSchema.safeParse(invalidEnv);
     expect(parsed.success).toBe(false);
+  });
+
+  it("passes getRuntimeEnv() with DATABASE_URL alone (MIGRATION_DATABASE_URL absent)", () => {
+    const runtimeOnly = {
+      DATABASE_URL: "postgres://giggs_app_local:giggs_app_local@localhost:5433/giggs_dev?sslmode=disable",
+    };
+
+    expect(runtimeEnvSchema.safeParse(runtimeOnly).success).toBe(true);
+    const env = getRuntimeEnv(runtimeOnly);
+    expect(env.DATABASE_URL).toBe(runtimeOnly.DATABASE_URL);
   });
 });

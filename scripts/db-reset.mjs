@@ -1,7 +1,10 @@
 import { execFileSync, execSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import pg from "pg";
 import { assertLocalDbUrl } from "./assert-local-db.mjs";
+
+const { Client } = pg;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -83,5 +86,30 @@ execFileSync(
     },
   }
 );
+
+console.log("[db:reset] Provisioning local-only runtime login role giggs_app_local (inheriting giggs_app)...");
+const client = new Client({ connectionString: LOCAL_MIGRATION_URL });
+await client.connect();
+try {
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'giggs_app_local') THEN
+        CREATE ROLE giggs_app_local
+          LOGIN PASSWORD 'giggs_app_local'
+          NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT
+          IN ROLE giggs_app;
+      ELSE
+        ALTER ROLE giggs_app_local
+          WITH LOGIN PASSWORD 'giggs_app_local'
+          NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT;
+        GRANT giggs_app TO giggs_app_local;
+      END IF;
+    END
+    $$;
+  `);
+} finally {
+  await client.end();
+}
 
 console.log("[db:reset] Clean reset and migrations completed successfully.");
