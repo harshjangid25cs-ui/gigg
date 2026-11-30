@@ -15,9 +15,9 @@ Roles: `customer` (C), `worker` (W), `society_admin` (A), `super_admin` (O for o
 | flats | R own society | none | RIUD own society | RIUD |
 | society_members | I own pending; R own | none | R and U (approve or reject) own society | RIUD |
 | drives | R own society's collecting or open drives | R open drives, redacted; R full for the drive they claimed | RIUD own society | RIUD |
-| jobs | R own; I via function | R only where `worker_id` is the actor; never open jobs | R own society's drive jobs, limited columns (service, status, flat) | R all |
+| jobs | R own; I via function | R only where `worker_id` is the actor; never open jobs | R own society's drive jobs via `society_drive_jobs` view (`service_id`, `status`, `flat_id`, `scheduled_for`); no direct `jobs` table read | R all |
 | job_offers | none | R own | none | R all |
-| job_messages | R and I on own job while channel open | same | none | R all |
+| job_messages | R on own job; I while channel open | same | none | R all |
 | price_revisions | R own job; respond via function | I via function on own job; R own | none | R all |
 | job_events | R own job | R own job | none | R all |
 | payments | R own job | R amounts only for own job | none | R all |

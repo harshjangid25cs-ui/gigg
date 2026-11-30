@@ -232,6 +232,11 @@ export interface PriceRevisions {
   status: Generated<RevisionStatus>;
 }
 
+export interface PublicProfiles {
+  full_name: string | null;
+  id: string | null;
+}
+
 export interface Ratings {
   comment: string | null;
   created_at: Generated<Timestamp>;
@@ -276,6 +281,16 @@ export interface Societies {
   id: Generated<string>;
   location: GeographyPoint;
   name: string;
+}
+
+export interface SocietyDriveJobs {
+  created_at: Timestamp | null;
+  drive_id: string | null;
+  flat_id: string | null;
+  id: string | null;
+  scheduled_for: Timestamp | null;
+  service_id: string | null;
+  status: JobStatus | null;
 }
 
 export interface SocietyMembers {
@@ -361,11 +376,13 @@ export interface DB {
   payout_accounts: PayoutAccounts;
   payouts: Payouts;
   price_revisions: PriceRevisions;
+  public_profiles: PublicProfiles;
   ratings: Ratings;
   refunds: Refunds;
   services: Services;
   skills: Skills;
   societies: Societies;
+  society_drive_jobs: SocietyDriveJobs;
   society_members: SocietyMembers;
   users: Users;
   warranty_claims: WarrantyClaims;

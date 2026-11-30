@@ -19,6 +19,9 @@
 |---|---|---|
 | `app_user_id()` | any | Returns the actor id from the transaction setting, null if unset |
 | `app_role()` | any | Returns the actor role from the transaction setting, null if unset |
+| `is_society_admin(society_id)` | any (RLS) | `SECURITY DEFINER` predicate breaking `societies` <-> `society_members` <-> `flats` RLS recursion; checks if caller administers the given society |
+| `is_society_member(society_id, approved_only)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller has membership (`approved` only when flag is true) in the given society |
+| `is_flat_in_admin_society(flat_id)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller administers the society owning the given flat |
 | `transition_job(job_id, to_status, metadata)` | any allowed role | Validates the transition against `STATE_MACHINE.md`, applies it, trigger logs `job_events` |
 | `claim_job(job_id)` | worker | Atomic first-claim-wins (below) |
 | `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |
