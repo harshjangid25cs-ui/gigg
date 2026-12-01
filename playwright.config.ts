@@ -1,7 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
+import { assertLocalDbUrl } from "./scripts/assert-local-db.mjs";
 
 const PORT = 3005;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const E2E_SESSION_SECRET =
+  process.env.SESSION_SIGNING_SECRET ??
+  "giggs-e2e-test-session-signing-secret-32-chars";
+const E2E_DATABASE_URL =
+  process.env.E2E_DATABASE_URL ??
+  "postgres://giggs_app_local:giggs_app_local@127.0.0.1:5433/giggs_dev?sslmode=disable";
+
+assertLocalDbUrl(E2E_DATABASE_URL);
+process.env.SESSION_SIGNING_SECRET = E2E_SESSION_SECRET;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -30,5 +40,10 @@ export default defineConfig({
     timeout: 180000,
     stdout: "pipe",
     stderr: "pipe",
+    env: {
+      ...process.env,
+      DATABASE_URL: E2E_DATABASE_URL,
+      SESSION_SIGNING_SECRET: E2E_SESSION_SECRET,
+    },
   },
 });

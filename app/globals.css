@@ -8,6 +8,7 @@
   --sidebar-width: calc(var(--spacing-2xl) * 5);
   --sos-size: calc(var(--spacing-tap-min) + var(--spacing-sm));
   --spinner-size: calc(var(--spacing-md) + var(--spacing-xs));
+  --dialog-max-width: calc(var(--spacing-2xl) * 10);
 }
 
 @layer base {

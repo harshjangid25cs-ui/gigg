@@ -22,6 +22,7 @@
 | `is_society_admin(society_id)` | any (RLS) | `SECURITY DEFINER` predicate breaking `societies` <-> `society_members` <-> `flats` RLS recursion; checks if caller administers the given society |
 | `is_society_member(society_id, approved_only)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller has membership (`approved` only when flag is true) in the given society |
 | `is_flat_in_admin_society(flat_id)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller administers the society owning the given flat |
+| `create_job(service_id, lng, lat, service_address, flat_id, drive_id, scheduled_for, dispatch_config)` | customer | Validates active rate-card service (and approved society membership if drive), snapshots `base_price`, inserts job, and dispatches Wave 1 offers for direct bookings |
 | `transition_job(job_id, to_status, metadata)` | any allowed role | Validates the transition against `STATE_MACHINE.md`, applies it, trigger logs `job_events` |
 | `claim_job(job_id)` | worker | Atomic first-claim-wins (below) |
 | `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |

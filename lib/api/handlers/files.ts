@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { sql } from "kysely";
 import * as z from "zod";
 import {
+  defaultSessionVerifier,
   resolveServerActor,
-  unconfiguredAuthVerifier,
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { STORAGE_CONFIG } from "@/lib/config";
@@ -35,7 +35,7 @@ const signReadRequestSchema = z.strictObject({
  * - Never logs presigned URLs; sets `Cache-Control: no-store`.
  */
 export function createSignReadHandler(deps: FilesHandlerDeps = {}) {
-  const verifier = deps.verifier ?? unconfiguredAuthVerifier;
+  const verifier = deps.verifier ?? defaultSessionVerifier;
   const storage = deps.storage ?? createR2StorageGateway();
 
   return async function POST(request: Request): Promise<Response> {

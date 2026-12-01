@@ -96,3 +96,12 @@ export const STORAGE_CONFIG = {
   purposes: UPLOAD_PURPOSES,
   mimeToExt: MIME_TYPE_TO_EXT,
 } as const;
+
+export const POLL_INTERVAL_MS = 3000;
+
+export const TERMINAL_JOB_STATUSES = [
+  "closed",
+  "expired",
+  "cancelled_by_customer",
+  "cancelled_by_worker",
+] as const;

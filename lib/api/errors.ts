@@ -121,10 +121,13 @@ export function mapApiError(err: unknown): MappedApiError {
   const pgErr = extractPgError(err);
   if (pgErr?.code) {
     if (pgErr.code === "42501") {
+      const msg = pgErr.message;
       return {
         status: 403,
         code: "forbidden",
-        message: "You are not authorized to perform this action",
+        message: /not_approved_member|not an approved member/i.test(msg)
+          ? "Not an approved member for this society drive"
+          : "You are not authorized to perform this action",
       };
     }
 
@@ -145,6 +148,13 @@ export function mapApiError(err: unknown): MappedApiError {
           message: "Requested job was not found",
         };
       }
+      if (/^validation_failed/i.test(msg)) {
+        return {
+          status: 400,
+          code: "validation_failed",
+          message: msg,
+        };
+      }
       if (/^already_taken/i.test(msg)) {
         return {
           status: 409,
@@ -153,7 +163,7 @@ export function mapApiError(err: unknown): MappedApiError {
         };
       }
       if (
-        /after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
+        /^(service_inactive|drive_skill_mismatch|invalid_location)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
           msg
         )
       ) {

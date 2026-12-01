@@ -1,27 +1,78 @@
 import { NextResponse } from "next/server";
-import { sql } from "kysely";
+import { sql, type Transaction } from "kysely";
 import * as z from "zod";
 import {
+  defaultSessionVerifier,
   resolveServerActor,
-  unconfiguredAuthVerifier,
+  type ActorContext,
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { DISPATCH_CONFIG } from "@/lib/config";
 import { withActor, type DbClient } from "@/lib/db";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
-import { jobIdParamSchema, parseParams } from "@/lib/api/validation";
-import type { JobStatus } from "@/types/database";
+import {
+  jobIdParamSchema,
+  parseParams,
+  parseStrictJsonBody,
+} from "@/lib/api/validation";
+import { verifyUploadedObject, type StorageGateway } from "@/lib/storage";
+import type { DB, JobStatus } from "@/types/database";
 
 export type JobHandlerDeps = {
   verifier?: AuthSessionVerifier;
   dbClient?: DbClient;
+  storage?: StorageGateway;
 };
 
 export type RouteContextWithId = {
   params: Promise<{ id: string }>;
 };
 
-type SafeJobRow = {
+export const JOB_STATUS_VALUES = [
+  "queued_for_drive",
+  "open",
+  "auto_assigned",
+  "assigned",
+  "arrived_on_site",
+  "price_revision_pending",
+  "in_progress",
+  "work_completed",
+  "payment_failed",
+  "paid_initial",
+  "warranty_claim_under_review",
+  "rework_in_progress",
+  "disputed",
+  "closed",
+  "expired",
+  "cancelled_by_customer",
+  "cancelled_by_worker",
+  "worker_no_show",
+] as const satisfies readonly JobStatus[];
+
+export const jobStatusSchema = z.enum(JOB_STATUS_VALUES);
+
+export const createJobBodySchema = z.strictObject({
+  service_id: z.uuid(),
+  location: z.strictObject({
+    lat: z.number().finite().min(-90).max(90),
+    lng: z.number().finite().min(-180).max(180),
+  }),
+  service_address: z.string().trim().min(1).max(500).optional(),
+  flat_id: z.uuid().optional(),
+  drive_id: z.uuid().optional(),
+  scheduled_for: z.iso.datetime().optional(),
+  before_photo_path: z.string().min(1).optional(),
+});
+
+export type CreateJobBody = z.infer<typeof createJobBodySchema>;
+
+export const cancelJobBodySchema = z.strictObject({
+  reason: z.string().trim().min(1).max(500),
+});
+
+export type CancelJobBody = z.infer<typeof cancelJobBodySchema>;
+
+export type SafeJobRow = {
   id: string;
   box_code: string;
   customer_id: string;
@@ -49,14 +100,27 @@ type SafeJobRow = {
   created_at: Date;
 };
 
+export type SafeJobDto = ReturnType<typeof formatSafeJobPayload> & {
+  worker?: {
+    id: string;
+    full_name: string;
+    avg_rating: number;
+    rating_count: number;
+  } | null;
+  customer?: {
+    id: string;
+    full_name: string;
+  } | null;
+};
+
 const emptyBodySchema = z.strictObject({});
 
-function toIsoOrNull(val: Date | null): string | null {
+function toIsoOrNull(val: Date | string | null): string | null {
   if (!val) return null;
   return val instanceof Date ? val.toISOString() : String(val);
 }
 
-function formatSafeJobPayload(row: SafeJobRow) {
+export function formatSafeJobPayload(row: SafeJobRow) {
   return {
     id: row.id,
     box_code: row.box_code,
@@ -89,13 +153,323 @@ function formatSafeJobPayload(row: SafeJobRow) {
 }
 
 /**
+ * Shared safe job projection query inside an actor-scoped transaction.
+ * Never selects `arrival_otp_hash`, `phone`, or `kyc_provider_ref`.
+ */
+export async function fetchSafeJobForActor(
+  trx: Transaction<DB>,
+  actor: ActorContext,
+  jobId: string,
+  options: { advanceWaveIfCustomerOpen?: boolean } = {}
+): Promise<SafeJobDto | null> {
+  const jobRes = await sql<SafeJobRow>`
+    SELECT
+      j.id,
+      j.box_code,
+      j.customer_id,
+      j.worker_id,
+      j.drive_id,
+      j.flat_id,
+      j.service_id,
+      s.name AS service_name,
+      j.status,
+      j.service_address,
+      public.ST_Y(j.location::geometry) AS lat,
+      public.ST_X(j.location::geometry) AS lng,
+      j.base_price,
+      j.final_price,
+      j.before_photo_path,
+      j.after_photo_path,
+      j.scheduled_for,
+      j.claimed_at,
+      j.completed_at,
+      j.warranty_expires_at,
+      j.channel_closed_at,
+      j.cancelled_at,
+      j.cancel_reason,
+      j.expires_at,
+      j.created_at
+    FROM public.jobs j
+    JOIN public.services s ON s.id = j.service_id
+    WHERE j.id = ${jobId}::uuid
+  `.execute(trx);
+
+  const jobRow = jobRes.rows[0];
+  if (!jobRow) {
+    return null;
+  }
+
+  // Only advance dispatch waves when customer polls an open job (avoids write locks otherwise)
+  if (
+    options.advanceWaveIfCustomerOpen &&
+    actor.role === "customer" &&
+    jobRow.status === "open"
+  ) {
+    await sql`
+      SELECT public.advance_wave(
+        ${jobId}::uuid,
+        ${JSON.stringify(DISPATCH_CONFIG)}::jsonb
+      )
+    `.execute(trx);
+  }
+
+  const base = formatSafeJobPayload(jobRow);
+
+  if (actor.role === "customer") {
+    let worker: SafeJobDto["worker"] = null;
+    if (jobRow.worker_id) {
+      const wRow = await trx
+        .selectFrom("assigned_worker_profiles")
+        .select(["worker_id", "full_name", "avg_rating", "rating_count"])
+        .where("job_id", "=", jobId)
+        .executeTakeFirst();
+
+      if (
+        wRow &&
+        wRow.worker_id &&
+        wRow.full_name !== null &&
+        wRow.avg_rating !== null &&
+        wRow.rating_count !== null
+      ) {
+        worker = {
+          id: wRow.worker_id,
+          full_name: wRow.full_name,
+          avg_rating: Number(wRow.avg_rating),
+          rating_count: wRow.rating_count,
+        };
+      }
+    }
+
+    return {
+      ...base,
+      worker,
+    };
+  }
+
+  const custProfile = await trx
+    .selectFrom("public_profiles")
+    .select(["id", "full_name"])
+    .where("id", "=", jobRow.customer_id)
+    .executeTakeFirst();
+
+  return {
+    ...base,
+    customer: custProfile?.id
+      ? {
+          id: custProfile.id,
+          full_name: custProfile.full_name ?? "Customer",
+        }
+      : null,
+  };
+}
+
+/**
+ * Shared RLS-scoped list of jobs for the current customer or worker (omitting sensitive fields).
+ */
+export async function fetchJobsListForActor(
+  trx: Transaction<DB>,
+  actor: ActorContext,
+  statusFilter?: JobStatus
+) {
+  const statusPredicate = statusFilter
+    ? sql`AND j.status = ${statusFilter}::public.job_status`
+    : sql``;
+
+  const ownerPredicate =
+    actor.role === "customer"
+      ? sql`AND j.customer_id = ${actor.userId}::uuid`
+      : sql`AND j.worker_id = ${actor.userId}::uuid`;
+
+  const res = await sql<SafeJobRow>`
+    SELECT
+      j.id,
+      j.box_code,
+      j.customer_id,
+      j.worker_id,
+      j.drive_id,
+      j.flat_id,
+      j.service_id,
+      s.name AS service_name,
+      j.status,
+      j.service_address,
+      public.ST_Y(j.location::geometry) AS lat,
+      public.ST_X(j.location::geometry) AS lng,
+      j.base_price,
+      j.final_price,
+      j.before_photo_path,
+      j.after_photo_path,
+      j.scheduled_for,
+      j.claimed_at,
+      j.completed_at,
+      j.warranty_expires_at,
+      j.channel_closed_at,
+      j.cancelled_at,
+      j.cancel_reason,
+      j.expires_at,
+      j.created_at
+    FROM public.jobs j
+    JOIN public.services s ON s.id = j.service_id
+    WHERE 1 = 1
+      ${ownerPredicate}
+      ${statusPredicate}
+    ORDER BY j.created_at DESC
+  `.execute(trx);
+
+  return res.rows.map(formatSafeJobPayload);
+}
+
+/**
+ * Factory for `POST /api/jobs` (Customer creates direct on-demand or society drive booking).
+ * - Never accepts client `base_price` or `final_price` (server snapshots `services.base_rate`).
+ * - Rejects unverified initial `before_photo_path` (T07 `/uploads/presign` requires an existing `job_id`).
+ * - Calls `public.create_job()` inside `withActor()`.
+ */
+export function createPostJobHandler(deps: JobHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function POST(request: Request): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request);
+      if (actor.role !== "customer") {
+        throw new HttpApiError(
+          403,
+          "forbidden",
+          "Only customers can create job bookings"
+        );
+      }
+
+      const body = await parseStrictJsonBody(createJobBodySchema, request);
+
+      if (body.before_photo_path) {
+        if (deps.storage) {
+          await verifyUploadedObject({
+            objectKey: body.before_photo_path,
+            expectedJobId: "00000000-0000-0000-0000-000000000000",
+            expectedPurpose: "before_photo",
+            storage: deps.storage,
+          });
+        }
+        throw new HttpApiError(
+          422,
+          "rule_violation",
+          "before_photo_path cannot be attached before booking creation; upload via /api/uploads/presign after job creation"
+        );
+      }
+
+      if (!body.drive_id && !body.service_address && !body.flat_id) {
+        throw new HttpApiError(
+          400,
+          "validation_failed",
+          "service_address is required for on-demand booking"
+        );
+      }
+
+      if (body.drive_id && !body.flat_id) {
+        throw new HttpApiError(
+          400,
+          "validation_failed",
+          "flat_id is required when booking into a society drive"
+        );
+      }
+
+      const created = await withActor(
+        actor,
+        async (trx) => {
+          const res = await sql<{
+            id: string;
+            status: JobStatus;
+            expires_at: Date | null;
+          }>`
+            SELECT id, status, expires_at
+            FROM public.create_job(
+              ${body.service_id}::uuid,
+              ${body.location.lng}::double precision,
+              ${body.location.lat}::double precision,
+              ${body.service_address ?? null}::text,
+              ${body.flat_id ?? null}::uuid,
+              ${body.drive_id ?? null}::uuid,
+              ${body.scheduled_for ?? null}::timestamptz,
+              ${JSON.stringify(DISPATCH_CONFIG)}::jsonb
+            )
+          `.execute(trx);
+
+          const row = res.rows[0];
+          if (!row) {
+            throw new HttpApiError(500, "internal_error", "Failed to create job");
+          }
+          return row;
+        },
+        deps.dbClient
+      );
+
+      return NextResponse.json(
+        {
+          job_id: created.id,
+          status: created.status,
+          expires_at: toIsoOrNull(created.expires_at),
+        },
+        {
+          status: 201,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
+ * Factory for `GET /api/me/jobs` (Customer or Worker list of own jobs, optional `?status=`).
+ */
+export function createGetMyJobsHandler(deps: JobHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function GET(request: Request): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request);
+      if (actor.role !== "customer" && actor.role !== "worker") {
+        throw new HttpApiError(
+          403,
+          "forbidden",
+          "Only customers and workers can list own jobs"
+        );
+      }
+
+      const url = new URL(request.url);
+      const rawStatus = url.searchParams.get("status");
+      const statusFilter = rawStatus
+        ? jobStatusSchema.parse(rawStatus)
+        : undefined;
+
+      const jobs = await withActor(
+        actor,
+        async (trx) => fetchJobsListForActor(trx, actor, statusFilter),
+        deps.dbClient
+      );
+
+      return NextResponse.json(jobs, {
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
  * Factory for `GET /api/jobs/[id]` (Customer & assigned Worker polling endpoint).
  * - Never selects or returns `arrival_otp_hash`, `phone`, or `kyc_provider_ref`.
  * - Calls `advance_wave()` strictly when caller is `customer` AND `job.status === 'open'`.
  * - Returns `404 not_found` when RLS returns 0 rows (no cross-tenant existence oracle).
  */
 export function createGetJobHandler(deps: JobHandlerDeps = {}) {
-  const verifier = deps.verifier ?? unconfiguredAuthVerifier;
+  const verifier = deps.verifier ?? defaultSessionVerifier;
 
   return async function GET(
     request: Request,
@@ -116,108 +490,13 @@ export function createGetJobHandler(deps: JobHandlerDeps = {}) {
       const payload = await withActor(
         actor,
         async (trx) => {
-          const jobRes = await sql<SafeJobRow>`
-            SELECT
-              j.id,
-              j.box_code,
-              j.customer_id,
-              j.worker_id,
-              j.drive_id,
-              j.flat_id,
-              j.service_id,
-              s.name AS service_name,
-              j.status,
-              j.service_address,
-              public.ST_Y(j.location::geometry) AS lat,
-              public.ST_X(j.location::geometry) AS lng,
-              j.base_price,
-              j.final_price,
-              j.before_photo_path,
-              j.after_photo_path,
-              j.scheduled_for,
-              j.claimed_at,
-              j.completed_at,
-              j.warranty_expires_at,
-              j.channel_closed_at,
-              j.cancelled_at,
-              j.cancel_reason,
-              j.expires_at,
-              j.created_at
-            FROM public.jobs j
-            JOIN public.services s ON s.id = j.service_id
-            WHERE j.id = ${jobId}::uuid
-          `.execute(trx);
-
-          const jobRow = jobRes.rows[0];
-          if (!jobRow) {
+          const job = await fetchSafeJobForActor(trx, actor, jobId, {
+            advanceWaveIfCustomerOpen: true,
+          });
+          if (!job) {
             throw new HttpApiError(404, "not_found", "Job not found");
           }
-
-          // Rule 3: trigger advance_wave ONLY when caller is the customer AND status is 'open'
-          if (actor.role === "customer" && jobRow.status === "open") {
-            await sql`
-              SELECT public.advance_wave(
-                ${jobId}::uuid,
-                ${JSON.stringify(DISPATCH_CONFIG)}::jsonb
-              )
-            `.execute(trx);
-          }
-
-          const base = formatSafeJobPayload(jobRow);
-
-          if (actor.role === "customer") {
-            let worker: {
-              id: string;
-              full_name: string;
-              avg_rating: number;
-              rating_count: number;
-            } | null = null;
-
-            if (jobRow.worker_id) {
-              const wRow = await trx
-                .selectFrom("assigned_worker_profiles")
-                .select(["worker_id", "full_name", "avg_rating", "rating_count"])
-                .where("job_id", "=", jobId)
-                .executeTakeFirst();
-
-              if (
-                wRow &&
-                wRow.worker_id &&
-                wRow.full_name !== null &&
-                wRow.avg_rating !== null &&
-                wRow.rating_count !== null
-              ) {
-                worker = {
-                  id: wRow.worker_id,
-                  full_name: wRow.full_name,
-                  avg_rating: Number(wRow.avg_rating),
-                  rating_count: wRow.rating_count,
-                };
-              }
-            }
-
-            return {
-              ...base,
-              worker,
-            };
-          }
-
-          // Worker caller holding the job: read safe counterparty name from public_profiles
-          const custProfile = await trx
-            .selectFrom("public_profiles")
-            .select(["id", "full_name"])
-            .where("id", "=", jobRow.customer_id)
-            .executeTakeFirst();
-
-          return {
-            ...base,
-            customer: custProfile?.id
-              ? {
-                  id: custProfile.id,
-                  full_name: custProfile.full_name ?? "Customer",
-                }
-              : null,
-          };
+          return job;
         },
         deps.dbClient
       );
@@ -235,12 +514,87 @@ export function createGetJobHandler(deps: JobHandlerDeps = {}) {
 }
 
 /**
+ * Factory for `POST /api/jobs/[id]/cancel` (Customer or Worker cancel via T04 `transition_job()`).
+ */
+export function createCancelJobHandler(deps: JobHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function POST(
+    request: Request,
+    context: RouteContextWithId
+  ): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request);
+      const { id: jobId } = await parseParams(jobIdParamSchema, context.params);
+
+      if (actor.role !== "customer" && actor.role !== "worker") {
+        throw new HttpApiError(
+          403,
+          "forbidden",
+          "Only customers and assigned workers can cancel jobs"
+        );
+      }
+
+      const body = await parseStrictJsonBody(cancelJobBodySchema, request);
+
+      const updatedStatus = await withActor(
+        actor,
+        async (trx) => {
+          const existing = await trx
+            .selectFrom("jobs")
+            .select(["id", "status", "drive_id", "expires_at"])
+            .where("id", "=", jobId)
+            .executeTakeFirst();
+
+          if (!existing) {
+            throw new HttpApiError(404, "not_found", "Job not found");
+          }
+
+          let targetStatus: JobStatus = "cancelled_by_customer";
+          if (actor.role === "worker") {
+            const isOnDemandActive =
+              existing.drive_id === null &&
+              existing.expires_at !== null &&
+              existing.expires_at > new Date();
+            targetStatus = isOnDemandActive ? "open" : "cancelled_by_worker";
+          }
+
+          const res = await sql<{ status: JobStatus }>`
+            SELECT status
+            FROM public.transition_job(
+              ${jobId}::uuid,
+              ${targetStatus}::public.job_status,
+              ${JSON.stringify({ reason: body.reason })}::jsonb
+            )
+          `.execute(trx);
+
+          return res.rows[0]?.status ?? targetStatus;
+        },
+        deps.dbClient
+      );
+
+      return NextResponse.json(
+        { status: updatedStatus },
+        {
+          status: 200,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
  * Factory for `POST /api/jobs/[id]/claim` (Worker atomic first-claim-wins).
  * Calls T05 `public.claim_job(job_id)` inside `withActor()` and projects safe job fields
  * (explicitly omitting `arrival_otp_hash` and customer `phone`).
  */
 export function createClaimJobHandler(deps: JobHandlerDeps = {}) {
-  const verifier = deps.verifier ?? unconfiguredAuthVerifier;
+  const verifier = deps.verifier ?? defaultSessionVerifier;
 
   return async function POST(
     request: Request,

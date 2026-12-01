@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import * as z from "zod";
 import {
+  defaultSessionVerifier,
   resolveServerActor,
-  unconfiguredAuthVerifier,
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { STORAGE_CONFIG, type UploadPurpose } from "@/lib/config";
@@ -155,7 +155,7 @@ function assertUploadAllowedForParty(params: {
  * - Generates opaque server keys and returns `{ upload_url, object_key, expires_in }` with `Cache-Control: no-store`.
  */
 export function createPresignUploadHandler(deps: UploadHandlerDeps = {}) {
-  const verifier = deps.verifier ?? unconfiguredAuthVerifier;
+  const verifier = deps.verifier ?? defaultSessionVerifier;
   const storage = deps.storage ?? createR2StorageGateway();
 
   return async function POST(request: Request): Promise<Response> {

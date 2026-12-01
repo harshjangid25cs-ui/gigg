@@ -8,6 +8,7 @@ export const envSchema = z.object({
 export const runtimeEnvSchema = z.object({
   DATABASE_URL: z.url(),
   CRON_SECRET: z.string().min(16).optional(),
+  SESSION_SIGNING_SECRET: z.string().min(32).optional(),
 });
 
 export const cronEnvSchema = z.object({
@@ -75,4 +76,18 @@ export function getCronEnv(envSource: Record<string, string | undefined> = proce
  */
 export function getStorageEnv(envSource: Record<string, string | undefined> = process.env): StorageEnv {
   return parseSanitizedEnv(storageEnvSchema, envSource);
+}
+
+/**
+ * Returns the optional 32+ char HMAC session signing secret (pending O-03).
+ * Fail-closed: returns null if unset, empty, or shorter than 32 characters.
+ */
+export function getSessionSigningSecret(
+  envSource: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = envSource.SESSION_SIGNING_SECRET;
+  if (typeof raw !== "string" || raw.length < 32) {
+    return null;
+  }
+  return raw;
 }

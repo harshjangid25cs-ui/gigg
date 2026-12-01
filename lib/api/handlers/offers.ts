@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  defaultSessionVerifier,
   resolveServerActor,
-  unconfiguredAuthVerifier,
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { withActor, type DbClient } from "@/lib/db";
@@ -26,7 +26,7 @@ export type RedactedOfferDto = {
  * Reads exclusively from `worker_open_offers` so open `jobs` rows remain shielded by RLS.
  */
 export function createGetMyOffersHandler(deps: HandlerDeps = {}) {
-  const verifier = deps.verifier ?? unconfiguredAuthVerifier;
+  const verifier = deps.verifier ?? defaultSessionVerifier;
 
   return async function GET(request: Request): Promise<Response> {
     try {
