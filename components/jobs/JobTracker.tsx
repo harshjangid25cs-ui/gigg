@@ -5,7 +5,12 @@ import Link from "next/link";
 import { TERMINAL_JOB_STATUSES } from "@/lib/config";
 import { formatRupees } from "@/lib/format";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
-import { AlertIcon, CheckIcon, ShieldIcon } from "@/components/shell/Icons";
+import {
+  AlertIcon,
+  CheckIcon,
+  MessagesIcon,
+  ShieldIcon,
+} from "@/components/shell/Icons";
 import type { SafeJobDto } from "@/lib/api/handlers/jobs";
 import type { JobStatus } from "@/types/database";
 
@@ -67,6 +72,11 @@ export function JobTracker({
     key: string;
     url: string;
   } | null>(null);
+
+  const [selectedScore, setSelectedScore] = useState<number>(5);
+  const [ratingComment, setRatingComment] = useState("");
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
 
   const isTerminal = TERMINAL_SET.has(job.status);
 
@@ -296,6 +306,66 @@ export function JobTracker({
     }
   }
 
+  async function handleSubmitRating(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (ratingSubmitting) return;
+
+    setRatingSubmitting(true);
+    setRatingError(null);
+
+    try {
+      const trimmedComment = ratingComment.trim();
+      const res = await fetch(`/api/jobs/${job.id}/ratings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          score: selectedScore,
+          ...(trimmedComment ? { comment: trimmedComment } : {}),
+        }),
+      });
+
+      const body = (await res.json()) as {
+        rating_id?: string;
+        score?: number;
+        comment?: string | null;
+        created_at?: string;
+        error?: { message?: string };
+      };
+
+      if (!res.ok || !body.rating_id || typeof body.score !== "number") {
+        setRatingError(
+          body.error?.message ?? "Unable to submit rating right now."
+        );
+        setRatingSubmitting(false);
+        return;
+      }
+
+      setJob((prev) => ({
+        ...prev,
+        rating: {
+          id: body.rating_id!,
+          score: body.score!,
+          comment: body.comment ?? null,
+          created_at: body.created_at ?? new Date().toISOString(),
+        },
+      }));
+      setRatingComment("");
+      setRatingSubmitting(false);
+
+      // Refresh worker rating summary in the background (best-effort)
+      void fetch(`/api/jobs/${job.id}`, { method: "GET", cache: "no-store" })
+        .then(async (r) => {
+          if (!r.ok) return;
+          const refreshed = (await r.json()) as SafeJobDto;
+          setJob(refreshed);
+        })
+        .catch(() => {});
+    } catch {
+      setRatingError("Network error while submitting rating. Please retry.");
+      setRatingSubmitting(false);
+    }
+  }
+
   const currentStepIdx = stepIndexForStatus(job.status);
   const displayPrice = job.final_price ?? job.base_price;
   const canCancel = isCustomer && CANCELLABLE_CUSTOMER_STATUSES.has(job.status);
@@ -316,12 +386,23 @@ export function JobTracker({
           </p>
         </div>
 
-        <Link
-          href="/jobs"
-          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full md:w-auto"
-        >
-          Back to Jobs
-        </Link>
+        <div className="flex flex-col sm:flex-row gap-sm w-full md:w-auto">
+          {job.worker_id ? (
+            <Link
+              href={`/messages?jobId=${job.id}`}
+              className="inline-flex items-center justify-center gap-xs min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full md:w-auto"
+            >
+              <MessagesIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
+              <span>Messages</span>
+            </Link>
+          ) : null}
+          <Link
+            href="/jobs"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full md:w-auto"
+          >
+            Back to Jobs
+          </Link>
+        </div>
       </div>
 
       {pollError ? (
@@ -542,6 +623,119 @@ export function JobTracker({
             </button>
           </div>
         </section>
+      ) : null}
+
+      {/* Customer Rating Card (paid_initial or closed) */}
+      {isCustomer && (job.status === "paid_initial" || job.status === "closed") ? (
+        job.rating ? (
+          <section
+            data-testid="customer-rating-summary"
+            className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-sm">
+              <h2 className="text-h2 font-semibold text-primary">Your Rating</h2>
+              <span className="inline-flex items-center gap-xs rounded-full bg-success-container text-on-success-container px-sm py-xs text-label-sm font-semibold">
+                <CheckIcon aria-hidden="true" />
+                <span>{job.rating.score} / 5</span>
+              </span>
+            </div>
+            {job.rating.comment ? (
+              <p className="text-body-md text-secondary">{job.rating.comment}</p>
+            ) : (
+              <p className="text-body-sm text-secondary">
+                Rating submitted. Thank you for reviewing your worker.
+              </p>
+            )}
+          </section>
+        ) : (
+          <section
+            data-testid="customer-rating-card"
+            className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md"
+          >
+            <div>
+              <h2 className="text-h2 font-semibold text-primary">
+                Rate Your Worker
+              </h2>
+              <p className="text-body-sm text-secondary mt-xs">
+                Share a 1 to 5 score for this completed job. Ratings can only be submitted once.
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSubmitRating(e)}
+              className="flex flex-col gap-md"
+            >
+              <div className="flex flex-col gap-xs">
+                <span className="text-label-lg font-semibold text-primary">
+                  Score (1 = poor, 5 = excellent)
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Worker rating score"
+                  className="flex flex-wrap gap-sm"
+                >
+                  {[1, 2, 3, 4, 5].map((value) => {
+                    const selected = selectedScore === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={`${value} ${value === 1 ? "star" : "stars"}`}
+                        onClick={() => setSelectedScore(value)}
+                        className={`inline-flex items-center justify-center min-h-tap-min min-w-tap-min px-md py-sm rounded-md border-[1px] text-label-lg font-semibold transition-colors ${
+                          selected
+                            ? "bg-tertiary text-on-tertiary border-tertiary"
+                            : "bg-surface text-primary border-border hover:bg-neutral"
+                        }`}
+                      >
+                        {value}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="job-rating-comment"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Review comment (optional)
+                </label>
+                <textarea
+                  id="job-rating-comment"
+                  rows={3}
+                  value={ratingComment}
+                  onChange={(e) => setRatingComment(e.target.value)}
+                  maxLength={1000}
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                />
+              </div>
+
+              {ratingError ? (
+                <div
+                  role="alert"
+                  className="rounded-md bg-danger-container text-on-danger-container p-sm border-[1px] border-danger text-body-sm font-semibold flex items-center gap-xs"
+                >
+                  <AlertIcon aria-hidden="true" />
+                  <span>{ratingError}</span>
+                </div>
+              ) : null}
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={ratingSubmitting}
+                  className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
+                >
+                  {ratingSubmitting ? "Submitting rating..." : "Submit Rating"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )
       ) : null}
 
       {/* Danger Action: Cancel Booking */}

@@ -140,9 +140,17 @@ export type SafePriceRevisionDto = {
   responded_at: string | null;
 };
 
+export type SafeJobRatingDto = {
+  id: string;
+  score: number;
+  comment: string | null;
+  created_at: string;
+};
+
 export type SafeJobDto = ReturnType<typeof formatSafeJobPayload> & {
   visit_fee?: number;
   price_revision?: SafePriceRevisionDto | null;
+  rating?: SafeJobRatingDto | null;
   arrival_otp?: string | null;
   worker?: {
     id: string;
@@ -296,6 +304,24 @@ export async function fetchSafeJobForActor(
   const visit_fee =
     jobRow.visit_fee !== undefined ? Number(jobRow.visit_fee) : undefined;
 
+  const ratingRow = await trx
+    .selectFrom("ratings")
+    .select(["id", "score", "comment", "created_at"])
+    .where("job_id", "=", jobId)
+    .executeTakeFirst();
+
+  const rating: SafeJobRatingDto | null = ratingRow
+    ? {
+        id: ratingRow.id,
+        score: ratingRow.score,
+        comment: ratingRow.comment ?? null,
+        created_at:
+          ratingRow.created_at instanceof Date
+            ? ratingRow.created_at.toISOString()
+            : String(ratingRow.created_at),
+      }
+    : null;
+
   if (actor.role === "customer") {
     let worker: SafeJobDto["worker"] = null;
     if (jobRow.worker_id) {
@@ -342,6 +368,7 @@ export async function fetchSafeJobForActor(
       ...base,
       ...(visit_fee !== undefined ? { visit_fee } : {}),
       price_revision,
+      rating,
       arrival_otp,
       worker,
     };
@@ -357,6 +384,7 @@ export async function fetchSafeJobForActor(
     ...base,
     ...(visit_fee !== undefined ? { visit_fee } : {}),
     price_revision,
+    rating,
     customer: custProfile?.id
       ? {
           id: custProfile.id,

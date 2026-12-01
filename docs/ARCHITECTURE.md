@@ -50,6 +50,9 @@
 | `release_warranty_hold(job_id)` | scheduler | Locks `jobs` (`FOR UPDATE` for single job, `FOR UPDATE SKIP LOCKED` when `job_id` is `NULL` in tick sweep), verifies `paid_initial` + `held` + `release_at <= now()` + no claim exists, releases hold to `released_to_worker`, queues `warranty_hold_release` payout, and transitions job to `closed` (`channel_closed_at` set) |
 | `file_warranty_claim(job_id, reason, photo_key)` | customer | Locks `jobs` then `warranty_holds` (`FOR UPDATE`), verifies `paid_initial` + `held` + `now() < release_at` + single claim per job, creates claim, and transitions job to `warranty_claim_under_review` |
 | `assign_rework(claim_id, worker_id)` | ops | Assigns the rework worker, transitions to `rework_in_progress` |
+| `submit_rating(job_id, score, comment)` | customer | Locks job then worker profile, enforces `paid_initial`/`closed` + paid payment + single rating (`409` duplicate), inserts rating row |
+| `update_worker_rating_on_insert()` | trigger | `AFTER INSERT ON ratings`: locks `worker_profiles` and updates exact `rating_count` & `avg_rating` in the same transaction |
+| `post_job_message(job_id, body, attachment_path)` | customer, worker | Locks job `FOR SHARE`, enforces party ownership (including approved rework worker) + open channel (`422 channel_closed` if closed/terminal or unassigned), inserts into `job_messages` |
 | `expire_stale()` | scheduler | Expires open jobs, queued drive jobs, drives, stale offers |
 
 ## Dispatch

@@ -17,7 +17,7 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /jobs/{id}/pay` | C | none | 201 `{payment_id, gateway_order}` | 409 already paid |
 | `POST /webhooks/{provider}` | provider | provider payload | 200 always after signature check and dedupe | 400 bad signature |
 | `POST /jobs/{id}/warranty-claims` | C | `reason`, `claim_photo_path?` | 201 `{claim_id}` | 409 hold already released or claim exists |
-| `POST /jobs/{id}/ratings` | C | `score` 1-5, `comment?` | 201 | 409 already rated; 422 job not payable-complete |
+| `POST /jobs/{id}/ratings` | C | `score` 1-5, `comment?` | 201 `{rating_id, job_id, score, comment, created_at}` | 409 already rated; 422 job not payable-complete |
 | `POST /jobs/{id}/disputes` | C, W | `reason`, `evidence_paths?` | 201 `{dispute_id}` | 409 transition not allowed |
 | `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | none |
 | `POST /societies/{id}/members` | C | `flat_id` | 201 `{member_id, status: "pending"}` | 409 already requested |
@@ -37,7 +37,7 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `GET /me/offers` | W | none | 200 `[ {offer_id, job_id, service, approx_distance_km, offered_price, expires_at} ]` (redacted) | none |
 | `GET /me/jobs` | C, W | optional `status` | 200 list of own jobs | none |
 | `GET /jobs/{id}` | C, W | none | 200 job view for the caller's role (a worker sees customer details only when holding the job); calls `advance_wave` for an open job | 403, 404 |
-| `GET /jobs/{id}/messages` | C, W | none | 200 list | 403 |
+| `GET /jobs/{id}/messages` | C, W | optional `cursor?` or `after_created_at`+`after_id`, `limit?` | 200 `{job_id, box_code, channel_closed_at, messages, next_cursor}` | 403 |
 | `POST /jobs/{id}/messages` | C, W | `body?`, `attachment_key?` | 201 | 403; 422 channel closed |
 | `GET /drives/open` | W | none | 200 nearby open drives, redacted | none |
 | `GET /societies/{id}/drives` | A, C (approved) | none | 200 list | 403 |

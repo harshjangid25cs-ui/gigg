@@ -5,7 +5,7 @@ import Link from "next/link";
 import { STORAGE_CONFIG, TERMINAL_JOB_STATUSES } from "@/lib/config";
 import { formatRupees } from "@/lib/format";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
-import { AlertIcon, CheckIcon, ShieldIcon } from "@/components/shell/Icons";
+import { AlertIcon, CheckIcon, MessagesIcon, ShieldIcon } from "@/components/shell/Icons";
 import type { SafeJobDto } from "@/lib/api/handlers/jobs";
 import type { JobStatus } from "@/types/database";
 
@@ -460,12 +460,21 @@ export function WorkerJobExecution({
   return (
     <div className="flex flex-col gap-lg">
       <div className="flex flex-wrap items-center justify-between gap-sm">
-        <Link
-          href="/worker"
-          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors"
-        >
-          Back to Worker Dashboard
-        </Link>
+        <div className="flex flex-wrap items-center gap-sm">
+          <Link
+            href="/worker"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors"
+          >
+            Back to Worker Dashboard
+          </Link>
+          <Link
+            href={`/messages?jobId=${job.id}`}
+            className="inline-flex items-center justify-center gap-xs min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors"
+          >
+            <MessagesIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
+            <span>Open Messages</span>
+          </Link>
+        </div>
         <span className="text-body-sm text-secondary">Code: {job.box_code}</span>
       </div>
 
