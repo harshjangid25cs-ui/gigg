@@ -159,13 +159,13 @@ export function mapApiError(err: unknown): MappedApiError {
 
     if (pgErr.code === "P0001") {
       const msg = pgErr.message;
-      if (/(job|payment|society|flat|member|drive|skill) not found|not_found/i.test(msg)) {
+      if (/(job|payment|society|flat|member|drive|skill|claim|dispute|incident|worker) not found|not_found/i.test(msg)) {
         return {
           status: 404,
           code: "not_found",
           message: /payment not found/i.test(msg)
             ? "Requested payment was not found"
-            : /(society|flat|member|drive|skill) not found/i.test(msg)
+            : /(society|flat|member|drive|skill|claim|dispute|incident|worker) not found/i.test(msg)
               ? "Requested resource was not found"
               : "Requested job was not found",
         };
@@ -177,7 +177,7 @@ export function mapApiError(err: unknown): MappedApiError {
           message: msg,
         };
       }
-      if (/^(already_paid|already_rated|already_requested|already_decided|hold_already_released|claim_already_exists|warranty_window_expired|otp_locked)/i.test(msg)) {
+      if (/^(already_paid|already_rated|already_requested|already_decided|already_resolved|hold_already_released|claim_already_exists|warranty_window_expired|otp_locked|conflict:)/i.test(msg)) {
         return {
           status: 409,
           code: "conflict",
@@ -204,7 +204,7 @@ export function mapApiError(err: unknown): MappedApiError {
         };
       }
       if (
-        /^(rule_violation|service_inactive|drive_skill_mismatch|drive_empty|invalid_dates|multiple_societies_found|invalid_location|kyc_not_verified|job_not_payable_complete|channel_closed|channel_not_ready|message_empty)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
+        /^(rule_violation|service_inactive|drive_skill_mismatch|drive_empty|invalid_dates|multiple_societies_found|invalid_location|kyc_not_verified|job_not_payable_complete|channel_closed|channel_not_ready|message_empty|worker_not_eligible|invalid_rework_cost|invalid_refund_amount|refund_not_allowed)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
           msg
         )
       ) {

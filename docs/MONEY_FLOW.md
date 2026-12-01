@@ -32,7 +32,7 @@ Illustration only, with assumed figures (gateway 10.00, GST 18% of the platform 
 ## Warranty hold lifecycle
 - Created only by `apply_payment_success`, never for a failed attempt. `release_at` = `completed_at` + warranty hours (48 by default).
 - No claim by `release_at`: `release_warranty_hold` pays the hold to the original worker (`payout_type = warranty_hold_release`), status `released_to_worker`.
-- Claim approved: hold becomes `forfeited_for_rework` and funds the rework payout. If `rework_cost` exceeds the hold, the difference is `warranty_claims.platform_topup`. If `rework_cost` is below the hold, the remainder's destination is an open question: stop and ask.
+- Claim approved: hold becomes `forfeited_for_rework` and funds the rework payout. If `rework_cost` exceeds the hold, the difference is `warranty_claims.platform_topup`. If `rework_cost` is below the hold, `platform_topup = 0` and the unused remainder stays retained by the Giggs platform (`docs/DECISIONS.md` D-09).
 - Break-even rule of thumb: sustainable claim rate is about hold amount divided by average rework cost.
 
 ## Race between release and claim

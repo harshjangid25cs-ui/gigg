@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TERMINAL_JOB_STATUSES } from "@/lib/config";
 import { formatRupees } from "@/lib/format";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
+import { JobSafetyControls } from "@/components/jobs/JobSafetyControls";
 import {
   AlertIcon,
   CheckIcon,
@@ -737,6 +738,21 @@ export function JobTracker({
           </section>
         )
       ) : null}
+
+      {/* Safety, Warranty Claims, Disputes & SOS */}
+      <JobSafetyControls
+        job={job}
+        role={isCustomer ? "customer" : "worker"}
+        onJobUpdated={async () => {
+          const r = await fetch(`/api/jobs/${job.id}`, {
+            method: "GET",
+            cache: "no-store",
+          });
+          if (r.ok) {
+            setJob((await r.json()) as SafeJobDto);
+          }
+        }}
+      />
 
       {/* Danger Action: Cancel Booking */}
       {canCancel ? (

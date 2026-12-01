@@ -11,6 +11,7 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - D-06 Neon branch & local test isolation (resolves O-15): Neon `dev` branch created; migrations are never run against production. All local T01 work and tests run strictly against the local Docker PostGIS container on port 5433 (enforced by `assert-local-db`). Neon runtime login roles will be created via SQL inheriting `giggs_app` (never via the Neon Console UI) so they never receive `neon_superuser`.
 - D-07 Dispatch treatment of unrated new workers (resolves O-08): Unrated verified workers (`rating_count = 0`) are eligible starting in Wave 2+ (`wave > 1 AND rating_count = 0`). Wave 1 requires rated workers meeting the Wave 1 minimum rating.
 - D-08 Payment gateway and payout provider (resolves O-01): **Razorpay** behind a provider-agnostic `PaymentGateway` adapter (`lib/payments/`) using signed webhooks and deterministic idempotency keys. When live Razorpay API credentials (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`) are unset in local/dev environments, order creation returns offline deterministic Razorpay-shaped orders; webhook verification always fails closed when `RAZORPAY_WEBHOOK_SECRET` is unset or invalid.
+- D-09 Unused warranty hold on rework below hold amount (resolves O-07): When `rework_cost < warranty_holds.amount`, the unused hold remainder stays retained by the Giggs platform (`platform_topup = 0`, zero secondary payout to the original worker). Only `rework_cost > warranty_holds.amount` records `platform_topup = rework_cost - warranty_holds.amount`.
 
 ## Provisional defaults
 - P-01 Warranty window is 48 hours (some copy said 36; use 48).
@@ -43,7 +44,7 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - O-04 Maps provider
 - O-05 GST and tax treatment of the platform fee and gateway fee
 - O-06 Cancellation fee after a worker is assigned
-- O-07 Where the leftover hold goes when rework cost is below the hold
+- O-08 (resolved: see D-07 above)
 - O-09 Who approves a worker's skills and skill level
 - O-10 SOS delivery path (who is notified and how)
 - O-11 Masked calling, if ever added

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { STORAGE_CONFIG, TERMINAL_JOB_STATUSES } from "@/lib/config";
 import { formatRupees } from "@/lib/format";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
+import { JobSafetyControls } from "@/components/jobs/JobSafetyControls";
 import { AlertIcon, CheckIcon, MessagesIcon, ShieldIcon } from "@/components/shell/Icons";
 import type { SafeJobDto } from "@/lib/api/handlers/jobs";
 import type { JobStatus } from "@/types/database";
@@ -783,6 +784,21 @@ export function WorkerJobExecution({
           </p>
         </section>
       ) : null}
+
+      {/* Safety, Disputes & SOS */}
+      <JobSafetyControls
+        job={job}
+        role="worker"
+        onJobUpdated={async () => {
+          const r = await fetch(`/api/jobs/${job.id}`, {
+            method: "GET",
+            cache: "no-store",
+          });
+          if (r.ok) {
+            setJob((await r.json()) as SafeJobDto);
+          }
+        }}
+      />
 
       {/* Cancel / Release Sheet */}
       {cancelSheetOpen ? (

@@ -147,10 +147,26 @@ export type SafeJobRatingDto = {
   created_at: string;
 };
 
+export type SafeJobWarrantyClaimDto = {
+  id: string;
+  status: "under_review" | "approved" | "rejected" | "resolved";
+  reason: string;
+  rework_worker_id: string | null;
+};
+
+export type SafeJobDisputeDto = {
+  id: string;
+  status: "open" | "under_review" | "resolved" | "dismissed";
+  reason: string;
+  resolution: string | null;
+};
+
 export type SafeJobDto = ReturnType<typeof formatSafeJobPayload> & {
   visit_fee?: number;
   price_revision?: SafePriceRevisionDto | null;
   rating?: SafeJobRatingDto | null;
+  warranty_claim?: SafeJobWarrantyClaimDto | null;
+  dispute?: SafeJobDisputeDto | null;
   arrival_otp?: string | null;
   worker?: {
     id: string;
@@ -322,6 +338,37 @@ export async function fetchSafeJobForActor(
       }
     : null;
 
+  const claimRow = await trx
+    .selectFrom("warranty_claims")
+    .select(["id", "status", "reason", "rework_worker_id"])
+    .where("job_id", "=", jobId)
+    .executeTakeFirst();
+
+  const warranty_claim: SafeJobWarrantyClaimDto | null = claimRow
+    ? {
+        id: claimRow.id,
+        status: claimRow.status,
+        reason: claimRow.reason,
+        rework_worker_id: claimRow.rework_worker_id ?? null,
+      }
+    : null;
+
+  const disputeRow = await trx
+    .selectFrom("disputes")
+    .select(["id", "status", "reason", "resolution"])
+    .where("job_id", "=", jobId)
+    .orderBy("created_at", "desc")
+    .executeTakeFirst();
+
+  const dispute: SafeJobDisputeDto | null = disputeRow
+    ? {
+        id: disputeRow.id,
+        status: disputeRow.status,
+        reason: disputeRow.reason,
+        resolution: disputeRow.resolution ?? null,
+      }
+    : null;
+
   if (actor.role === "customer") {
     let worker: SafeJobDto["worker"] = null;
     if (jobRow.worker_id) {
@@ -369,6 +416,8 @@ export async function fetchSafeJobForActor(
       ...(visit_fee !== undefined ? { visit_fee } : {}),
       price_revision,
       rating,
+      warranty_claim,
+      dispute,
       arrival_otp,
       worker,
     };
@@ -385,6 +434,8 @@ export async function fetchSafeJobForActor(
     ...(visit_fee !== undefined ? { visit_fee } : {}),
     price_revision,
     rating,
+    warranty_claim,
+    dispute,
     customer: custProfile?.id
       ? {
           id: custProfile.id,

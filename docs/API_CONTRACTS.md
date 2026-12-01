@@ -18,17 +18,19 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /webhooks/{provider}` | provider | provider payload | 200 always after signature check and dedupe | 400 bad signature |
 | `POST /jobs/{id}/warranty-claims` | C | `reason`, `claim_photo_path?` | 201 `{claim_id}` | 409 hold already released or claim exists |
 | `POST /jobs/{id}/ratings` | C | `score` 1-5, `comment?` | 201 `{rating_id, job_id, score, comment, created_at}` | 409 already rated; 422 job not payable-complete |
-| `POST /jobs/{id}/disputes` | C, W | `reason`, `evidence_paths?` | 201 `{dispute_id}` | 409 transition not allowed |
-| `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | none |
+| `POST /jobs/{id}/disputes` | C, W | `reason`, `evidence_paths?` or `evidence_photo_path?` | 201 `{dispute_id}` | 409 transition not allowed |
+| `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | 403 not on job; 422 invalid location |
 | `POST /societies/{id}/members` | C | `flat_id` | 201 `{member_id, status: "pending"}` | 409 already requested |
 | `POST /members/{id}/decision` | A | `decision` approve or reject | 200 `{status}` | 403 not this society's admin |
 | `POST /drives` | A | `skill_id`, `scheduled_date`, `expires_at`, `society_id?` | 201 `{drive_id, share_link_token}` | 422 invalid dates |
 | `POST /drives/{id}/open` | A | none | 200 `{drive_id, status}` | 403 not this society's admin; 409 conflict; 422 empty drive |
 | `POST /drives/{id}/claim` | W | none | 200 drive | 403 not eligible; 409 `already_taken` |
 | `POST /workers/me/availability` | W | `is_available`, `location?` | 200 | none |
-| `POST /ops/claims/{id}/decision` | O | `decision` approve or reject | 200 | 409 already decided |
-| `POST /ops/claims/{id}/assign-rework` | O | `worker_id` | 200 | 422 worker not eligible |
-| `POST /ops/disputes/{id}/resolve` | O | `resolution`, `refund_amount?` | 200 | 409 already resolved |
+| `POST /ops/claims/{id}/decision` | O | `decision` approve or reject | 200 `{claim_id, status, job_status}` | 409 already decided |
+| `POST /ops/claims/{id}/assign-rework` | O | `worker_id` | 200 `{claim_id, status, rework_worker_id, job_status}` | 422 worker not eligible |
+| `POST /ops/claims/{id}/complete-rework` | O | `rework_cost?` (rupees, default hold) | 200 `{claim_id, status, rework_cost, platform_topup, payout_id, payout_key, job_status}` | 409 conflict; 422 invalid rework cost |
+| `POST /ops/disputes/{id}/resolve` | O | `resolution`, `refund_amount?`, `forfeit_hold?` | 200 `{dispute_id, status, refund_id?, job_status}` | 409 already resolved; 422 invalid refund |
+| `POST /ops/incidents/{id}/resolve` | O | `status` (`investigating` or `resolved`) | 200 `{incident_id, status, resolved_at}` | 409 already resolved |
 
 ## Read, file, and internal endpoints
 | Method and path | Role | Request | Success | Errors |
