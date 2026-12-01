@@ -185,6 +185,7 @@ export interface Payments {
   attempt_number: Generated<number>;
   created_at: Generated<Timestamp>;
   gateway_fee: Generated<Numeric>;
+  gateway_order_id: string | null;
   gateway_txn_id: string | null;
   gst_amount: Generated<Numeric>;
   id: Generated<string>;

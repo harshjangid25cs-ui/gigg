@@ -23,10 +23,17 @@ export const storageEnvSchema = z.object({
   R2_ENDPOINT_OVERRIDE: z.string().min(1).optional(),
 });
 
+export const paymentEnvSchema = z.object({
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(1),
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+});
+
 export type Env = z.infer<typeof envSchema>;
 export type RuntimeEnv = z.infer<typeof runtimeEnvSchema>;
 export type CronEnv = z.infer<typeof cronEnvSchema>;
 export type StorageEnv = z.infer<typeof storageEnvSchema>;
+export type PaymentEnv = z.infer<typeof paymentEnvSchema>;
 
 function parseSanitizedEnv<TSchema extends z.ZodType>(
   schema: TSchema,
@@ -88,6 +95,30 @@ export function getSessionSigningSecret(
 ): string | null {
   const raw = envSource.SESSION_SIGNING_SECRET;
   if (typeof raw !== "string" || raw.length < 32) {
+    return null;
+  }
+  return raw;
+}
+
+/**
+ * Validates payment gateway credentials/webhook config from envSource.
+ * Server-only; never exposed under NEXT_PUBLIC_.
+ */
+export function getPaymentEnv(
+  envSource: Record<string, string | undefined> = process.env
+): PaymentEnv {
+  return parseSanitizedEnv(paymentEnvSchema, envSource);
+}
+
+/**
+ * Fail-closed accessor for Razorpay webhook signing secret.
+ * Returns null whenever unset or whitespace-empty.
+ */
+export function getRazorpayWebhookSecret(
+  envSource: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = envSource.RAZORPAY_WEBHOOK_SECRET;
+  if (typeof raw !== "string" || raw.trim().length === 0) {
     return null;
   }
   return raw;

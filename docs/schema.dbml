@@ -395,6 +395,7 @@ Table payments {
   gst_amount decimal(10,2) [not null, default: 0]
   society_admin_commission decimal(10,2) [not null, default: 0]
   platform_net_revenue decimal(10,2) [note: 'Postgres GENERATED ALWAYS AS (platform_gross_fee - gateway_fee - gst_amount - society_admin_commission) STORED']
+  gateway_order_id varchar [unique, note: 'Gateway order identifier for correlating checkout and webhooks']
   gateway_txn_id varchar [unique, note: 'Prevents duplicate crediting']
   status payment_status [not null, default: 'pending']
   created_at timestamptz [default: `now()`]

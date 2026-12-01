@@ -159,11 +159,13 @@ export function mapApiError(err: unknown): MappedApiError {
 
     if (pgErr.code === "P0001") {
       const msg = pgErr.message;
-      if (/job not found|not_found/i.test(msg)) {
+      if (/(job|payment) not found|not_found/i.test(msg)) {
         return {
           status: 404,
           code: "not_found",
-          message: "Requested job was not found",
+          message: /payment not found/i.test(msg)
+            ? "Requested payment was not found"
+            : "Requested job was not found",
         };
       }
       if (/^validation_failed/i.test(msg)) {
@@ -171,6 +173,13 @@ export function mapApiError(err: unknown): MappedApiError {
           status: 400,
           code: "validation_failed",
           message: msg,
+        };
+      }
+      if (/^already_paid/i.test(msg)) {
+        return {
+          status: 409,
+          code: "conflict",
+          message: "This job has already been paid",
         };
       }
       if (/^already_taken/i.test(msg)) {

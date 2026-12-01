@@ -32,10 +32,13 @@
 | `record_arrival_otp_failure(job_id, max_attempts, lockout_seconds)` | worker | Atomically records a wrong OTP attempt and sets `arrival_otp_locked_until` on threshold without rolling back |
 | `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |
 | `advance_wave(job_id)` | customer poll, scheduler | Idempotent: if the current wave has expired and the job is still `open`, create the next wave of offers (when `job_id` is NULL under system role, advances all eligible open jobs for the tick scheduler) |
-| `create_payment_attempt(job_id)` | customer | Computes amounts per `MONEY_FLOW.md`, inserts the payment row |
+| `create_payment_attempt(job_id)` | customer | Validates `work_completed` (or retries `payment_failed` via Transition 24), reuses an active `pending` attempt, computes amounts via `compute_payment_split`, and inserts the payment row |
+| `set_payment_gateway_order_id(payment_id, gateway_order_id)` | customer | Attaches the server-created gateway order ID onto an active `pending` payment row |
 | `compute_payment_split(total_amount, worker_share_bps, warranty_hold_bps, platform_fee_bps, society_commission_bps)` | server / internal | `IMMUTABLE` exact integer-paisa half-up split function matching `MONEY_FLOW.md` |
-| `record_webhook_event(provider, external_event_id, event_type, payload)` | server only | Inserts the event; returns whether it was new |
-| `apply_payment_success(payment_id)` | server only | Creates the warranty hold, queues payouts, transitions the job |
+| `record_webhook_event(provider, external_event_id, event_type, payload)` | server only | Inserts the event; returns whether it was new and whether it was already processed |
+| `apply_payment_success(payment_id, gateway_txn_id, warranty_hours)` | server only | Locks job then payment, creates warranty hold, queues deterministic payouts, transitions job to `paid_initial` |
+| `apply_payment_failure(payment_id, gateway_txn_id)` | server only | Locks job then payment, marks pending payment `failed`, transitions job to `payment_failed` |
+| `mark_webhook_event_processed(event_id)` | server only | Sets `webhook_events.processed_at = now()` after transaction success |
 | `release_warranty_hold(job_id)` | scheduler | Releases the hold if no claim exists and the window has passed |
 | `file_warranty_claim(job_id, reason, photo_key)` | customer | Locks the hold row, creates the claim if still allowed |
 | `assign_rework(claim_id, worker_id)` | ops | Assigns the rework worker, transitions to `rework_in_progress` |

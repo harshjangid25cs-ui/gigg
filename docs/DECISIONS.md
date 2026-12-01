@@ -10,6 +10,7 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - D-05 `users.id` type (unblocking T01 while keeping `O-03` open): `users.id` is `uuid primary key default gen_random_uuid()` owned by Giggs, independent of whichever auth provider is chosen in `O-03`. External auth subject mapping will be added when `O-03` is resolved.
 - D-06 Neon branch & local test isolation (resolves O-15): Neon `dev` branch created; migrations are never run against production. All local T01 work and tests run strictly against the local Docker PostGIS container on port 5433 (enforced by `assert-local-db`). Neon runtime login roles will be created via SQL inheriting `giggs_app` (never via the Neon Console UI) so they never receive `neon_superuser`.
 - D-07 Dispatch treatment of unrated new workers (resolves O-08): Unrated verified workers (`rating_count = 0`) are eligible starting in Wave 2+ (`wave > 1 AND rating_count = 0`). Wave 1 requires rated workers meeting the Wave 1 minimum rating.
+- D-08 Payment gateway and payout provider (resolves O-01): **Razorpay** behind a provider-agnostic `PaymentGateway` adapter (`lib/payments/`) using signed webhooks and deterministic idempotency keys. When live Razorpay API credentials (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`) are unset in local/dev environments, order creation returns offline deterministic Razorpay-shaped orders; webhook verification always fails closed when `RAZORPAY_WEBHOOK_SECRET` is unset or invalid.
 
 ## Provisional defaults
 - P-01 Warranty window is 48 hours (some copy said 36; use 48).
@@ -37,7 +38,6 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - P-23 Version 1 ships a light theme only; dark mode needs a `DESIGN.md` update first.
 
 ## Open (no default): stop and ask
-- O-01 Payment gateway and payout provider
 - O-02 KYC provider
 - O-03 Auth provider. Must support phone OTP and a server-set role; external auth subject mapping will link to `users.id` (`uuid`, see D-05).
 - O-04 Maps provider
