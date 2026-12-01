@@ -29,7 +29,14 @@ export function JobsList({
           >
             Book a Service
           </Link>
-        ) : null}
+        ) : (
+          <Link
+            href="/worker"
+            className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container transition-colors w-full md:w-auto"
+          >
+            Open Worker Dashboard
+          </Link>
+        )}
       </div>
 
       {jobs.length === 0 ? (
@@ -75,7 +82,7 @@ export function JobsList({
                       {formatRupees(displayAmount)}
                     </span>
                     <Link
-                      href={`/jobs/${job.id}`}
+                      href={isCustomer ? `/jobs/${job.id}` : `/worker/jobs/${job.id}`}
                       className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors"
                     >
                       View details

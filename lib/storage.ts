@@ -63,15 +63,56 @@ export function buildR2Endpoint(accountId: string): string {
 }
 
 /**
+ * Safety guard for local E2E storage tests (Guardrail 2):
+ * Accepts strictly loopback `http://127.0.0.1:<port>` or `http://localhost:<port>` URLs.
+ * Rejects any remote host, non-http scheme, or missing port immediately.
+ */
+export function assertLoopbackR2Endpoint(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("Invalid R2_ENDPOINT_OVERRIDE URL");
+  }
+
+  if (parsed.protocol !== "http:") {
+    throw new Error(
+      `Refusing R2_ENDPOINT_OVERRIDE with non-http protocol '${parsed.protocol}'; only http://127.0.0.1 or http://localhost is permitted`
+    );
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (host !== "127.0.0.1" && host !== "localhost") {
+    throw new Error(
+      `Refusing non-loopback R2_ENDPOINT_OVERRIDE host '${host}'; only 127.0.0.1 or localhost is permitted`
+    );
+  }
+
+  if (!parsed.port) {
+    throw new Error(
+      "Refusing R2_ENDPOINT_OVERRIDE without an explicit loopback port"
+    );
+  }
+
+  return `${parsed.protocol}//${host}:${parsed.port}`;
+}
+
+/**
  * Configures AWS SDK v3 S3Client for Cloudflare R2:
  * - region: "auto"
- * - S3 API endpoint: https://<ACCOUNT_ID>.r2.cloudflarestorage.com (never custom domain)
+ * - S3 API endpoint: https://<ACCOUNT_ID>.r2.cloudflarestorage.com (never custom domain),
+ *   or loopback-validated R2_ENDPOINT_OVERRIDE (with forcePathStyle: true for local E2E HTTP stub)
  * - Checksums set to WHEN_REQUIRED so SDK does not inject unsupported CRC32 headers into presigned URLs
  */
 export function createR2Client(env: StorageEnv = getStorageEnv()): S3Client {
+  const overrideEndpoint = env.R2_ENDPOINT_OVERRIDE
+    ? assertLoopbackR2Endpoint(env.R2_ENDPOINT_OVERRIDE)
+    : null;
+
   return new S3Client({
     region: "auto",
-    endpoint: buildR2Endpoint(env.R2_ACCOUNT_ID),
+    endpoint: overrideEndpoint ?? buildR2Endpoint(env.R2_ACCOUNT_ID),
+    ...(overrideEndpoint ? { forcePathStyle: true } : {}),
     credentials: {
       accessKeyId: env.R2_ACCESS_KEY_ID,
       secretAccessKey: env.R2_SECRET_ACCESS_KEY,

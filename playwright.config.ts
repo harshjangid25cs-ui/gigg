@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { assertLocalDbUrl } from "./scripts/assert-local-db.mjs";
 
 const PORT = 3005;
+const E2E_R2_PORT = 3006;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const E2E_SESSION_SECRET =
   process.env.SESSION_SIGNING_SECRET ??
@@ -9,9 +10,11 @@ const E2E_SESSION_SECRET =
 const E2E_DATABASE_URL =
   process.env.E2E_DATABASE_URL ??
   "postgres://giggs_app_local:giggs_app_local@127.0.0.1:5433/giggs_dev?sslmode=disable";
+const E2E_R2_ENDPOINT = `http://127.0.0.1:${E2E_R2_PORT}`;
 
 assertLocalDbUrl(E2E_DATABASE_URL);
 process.env.SESSION_SIGNING_SECRET = E2E_SESSION_SECRET;
+process.env.E2E_R2_PORT = String(E2E_R2_PORT);
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -44,6 +47,11 @@ export default defineConfig({
       ...process.env,
       DATABASE_URL: E2E_DATABASE_URL,
       SESSION_SIGNING_SECRET: E2E_SESSION_SECRET,
+      R2_ACCOUNT_ID: "e2e-local-account",
+      R2_ACCESS_KEY_ID: "e2e-access-key",
+      R2_SECRET_ACCESS_KEY: "e2e-secret-key",
+      R2_BUCKET_NAME: "giggs-e2e",
+      R2_ENDPOINT_OVERRIDE: E2E_R2_ENDPOINT,
     },
   },
 });

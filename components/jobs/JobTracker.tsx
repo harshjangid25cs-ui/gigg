@@ -332,6 +332,30 @@ export function JobTracker({
         </section>
       ) : null}
 
+      {/* Customer-only Arrival OTP Card (hidden after arrival) */}
+      {isCustomer && job.status === "assigned" && job.arrival_otp ? (
+        <section
+          data-testid="customer-arrival-otp-card"
+          className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-sm"
+        >
+          <div className="flex items-center gap-xs text-primary">
+            <ShieldIcon aria-hidden="true" />
+            <h2 className="text-h2 font-semibold text-primary">
+              Arrival Verification OTP
+            </h2>
+          </div>
+          <p className="text-body-sm text-secondary">
+            Share this 4-digit code with your worker only once they arrive at your doorstep.
+          </p>
+          <p
+            data-testid="customer-arrival-otp"
+            className="text-money font-bold text-primary tabular-nums"
+          >
+            {job.arrival_otp}
+          </p>
+        </section>
+      ) : null}
+
       {/* Danger Action: Cancel Booking */}
       {canCancel ? (
         <div className="flex justify-end">

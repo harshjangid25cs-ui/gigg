@@ -153,13 +153,16 @@ export interface JobOffers {
 
 export interface Jobs {
   after_photo_path: string | null;
+  arrival_otp_attempts: Generated<number>;
   arrival_otp_hash: string | null;
+  arrival_otp_locked_until: Timestamp | null;
   base_price: Numeric;
   before_photo_path: string | null;
   box_code: string;
   cancel_reason: string | null;
   cancelled_at: Timestamp | null;
   channel_closed_at: Timestamp | null;
+  claim_seq: Generated<number>;
   claimed_at: Timestamp | null;
   completed_at: Timestamp | null;
   created_at: Generated<Timestamp>;

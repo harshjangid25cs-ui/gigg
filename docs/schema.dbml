@@ -290,6 +290,9 @@ Table jobs {
   base_price decimal(10,2) [not null, note: 'Price snapshot from services.base_rate at booking']
   final_price decimal(10,2)
   arrival_otp_hash varchar [note: 'Hashed 4-digit OTP verified on site']
+  claim_seq int [not null, default: 0, note: 'Incremented atomically by claim_job() to domain-separate arrival OTP per claim']
+  arrival_otp_attempts int [not null, default: 0, note: 'Failed arrival OTP attempts for the active claim']
+  arrival_otp_locked_until timestamptz [note: 'Lockout expiry after repeated wrong arrival OTP attempts']
   before_photo_path text [note: 'Private R2 object key; served via presigned URL']
   after_photo_path text [note: 'Private R2 object key; served via presigned URL']
   scheduled_for timestamptz [note: 'Used for society drive slots']

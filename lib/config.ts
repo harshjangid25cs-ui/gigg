@@ -99,6 +99,12 @@ export const STORAGE_CONFIG = {
 
 export const POLL_INTERVAL_MS = 3000;
 
+export const ARRIVAL_OTP_CONFIG = {
+  length: 4,
+  maxAttempts: 5,
+  lockoutSeconds: 900,
+} as const;
+
 export const TERMINAL_JOB_STATUSES = [
   "closed",
   "expired",

@@ -23,8 +23,11 @@
 | `is_society_member(society_id, approved_only)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller has membership (`approved` only when flag is true) in the given society |
 | `is_flat_in_admin_society(flat_id)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller administers the society owning the given flat |
 | `create_job(service_id, lng, lat, service_address, flat_id, drive_id, scheduled_for, dispatch_config)` | customer | Validates active rate-card service (and approved society membership if drive), snapshots `base_price`, inserts job, and dispatches Wave 1 offers for direct bookings |
+| `set_worker_availability(is_available, lng, lat)` | worker | Updates worker `is_available`, `last_seen_at`, and optional `location` after verifying `kyc_status = 'verified'` when going available |
 | `transition_job(job_id, to_status, metadata)` | any allowed role | Validates the transition against `STATE_MACHINE.md`, applies it, trigger logs `job_events` |
-| `claim_job(job_id)` | worker | Atomic first-claim-wins (below) |
+| `claim_job(job_id, arrival_otp_hash)` | worker | Atomic first-claim-wins; increments `claim_seq` and resets OTP attempt counters |
+| `set_job_arrival_otp_hash(job_id, claim_seq, arrival_otp_hash)` | worker | Stores server-derived SHA-256 arrival OTP hash atomically within the winning claim transaction |
+| `record_arrival_otp_failure(job_id, max_attempts, lockout_seconds)` | worker | Atomically records a wrong OTP attempt and sets `arrival_otp_locked_until` on threshold without rolling back |
 | `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |
 | `advance_wave(job_id)` | customer poll, scheduler | Idempotent: if the current wave has expired and the job is still `open`, create the next wave of offers (when `job_id` is NULL under system role, advances all eligible open jobs for the tick scheduler) |
 | `create_payment_attempt(job_id)` | customer | Computes amounts per `MONEY_FLOW.md`, inserts the payment row |

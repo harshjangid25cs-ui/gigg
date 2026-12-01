@@ -16,6 +16,7 @@ export type ApiErrorBody = {
   error: {
     code: ApiErrorCode;
     message: string;
+    details?: Record<string, unknown>;
   };
 };
 
@@ -23,17 +24,25 @@ export type MappedApiError = {
   status: number;
   code: ApiErrorCode;
   message: string;
+  details?: Record<string, unknown>;
 };
 
 export class HttpApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
+  readonly details?: Record<string, unknown>;
 
-  constructor(status: number, code: ApiErrorCode, message: string) {
+  constructor(
+    status: number,
+    code: ApiErrorCode,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = "HttpApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -85,6 +94,7 @@ export function mapApiError(err: unknown): MappedApiError {
       status: err.status,
       code: err.code,
       message: err.message,
+      ...(err.details ? { details: err.details } : {}),
     };
   }
 
@@ -162,8 +172,15 @@ export function mapApiError(err: unknown): MappedApiError {
           message: "This job has already been claimed by another worker",
         };
       }
+      if (/^otp_locked/i.test(msg)) {
+        return {
+          status: 409,
+          code: "conflict",
+          message: "Arrival OTP verification is temporarily locked due to too many failed attempts",
+        };
+      }
       if (
-        /^(service_inactive|drive_skill_mismatch|invalid_location)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
+        /^(service_inactive|drive_skill_mismatch|invalid_location|kyc_not_verified)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
           msg
         )
       ) {
@@ -195,6 +212,7 @@ export function apiErrorResponse(err: unknown): NextResponse<ApiErrorBody> {
       error: {
         code: mapped.code,
         message: mapped.message,
+        ...(mapped.details ? { details: mapped.details } : {}),
       },
     },
     {

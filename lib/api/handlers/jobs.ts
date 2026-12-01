@@ -7,21 +7,34 @@ import {
   type ActorContext,
   type AuthSessionVerifier,
 } from "@/lib/auth";
-import { DISPATCH_CONFIG } from "@/lib/config";
+import { ARRIVAL_OTP_CONFIG, DISPATCH_CONFIG } from "@/lib/config";
 import { withActor, type DbClient } from "@/lib/db";
+import { getSessionSigningSecret } from "@/lib/env";
+import {
+  deriveArrivalOtp,
+  hashArrivalOtpSha256,
+  verifyArrivalOtpHash,
+} from "@/lib/otp";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
 import {
   jobIdParamSchema,
   parseParams,
   parseStrictJsonBody,
 } from "@/lib/api/validation";
-import { verifyUploadedObject, type StorageGateway } from "@/lib/storage";
+import {
+  createR2StorageGateway,
+  parseCanonicalObjectKey,
+  verifyUploadedObject,
+  type StorageGateway,
+} from "@/lib/storage";
 import type { DB, JobStatus } from "@/types/database";
 
 export type JobHandlerDeps = {
   verifier?: AuthSessionVerifier;
   dbClient?: DbClient;
   storage?: StorageGateway;
+  otpSecret?: string | null;
+  envSource?: Record<string, string | undefined>;
 };
 
 export type RouteContextWithId = {
@@ -72,6 +85,21 @@ export const cancelJobBodySchema = z.strictObject({
 
 export type CancelJobBody = z.infer<typeof cancelJobBodySchema>;
 
+export const arriveJobBodySchema = z.strictObject({
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, "Arrival OTP must be a 4-digit code"),
+});
+
+export type ArriveJobBody = z.infer<typeof arriveJobBodySchema>;
+
+export const completeJobBodySchema = z.strictObject({
+  after_photo_path: z.string().trim().min(1),
+});
+
+export type CompleteJobBody = z.infer<typeof completeJobBodySchema>;
+
 export type SafeJobRow = {
   id: string;
   box_code: string;
@@ -87,6 +115,7 @@ export type SafeJobRow = {
   lng: number;
   base_price: string;
   final_price: string | null;
+  claim_seq: number;
   before_photo_path: string | null;
   after_photo_path: string | null;
   scheduled_for: Date | null;
@@ -101,6 +130,7 @@ export type SafeJobRow = {
 };
 
 export type SafeJobDto = ReturnType<typeof formatSafeJobPayload> & {
+  arrival_otp?: string | null;
   worker?: {
     id: string;
     full_name: string;
@@ -160,7 +190,10 @@ export async function fetchSafeJobForActor(
   trx: Transaction<DB>,
   actor: ActorContext,
   jobId: string,
-  options: { advanceWaveIfCustomerOpen?: boolean } = {}
+  options: {
+    advanceWaveIfCustomerOpen?: boolean;
+    otpSecret?: string | null;
+  } = {}
 ): Promise<SafeJobDto | null> {
   const jobRes = await sql<SafeJobRow>`
     SELECT
@@ -178,6 +211,7 @@ export async function fetchSafeJobForActor(
       public.ST_X(j.location::geometry) AS lng,
       j.base_price,
       j.final_price,
+      j.claim_seq,
       j.before_photo_path,
       j.after_photo_path,
       j.scheduled_for,
@@ -240,8 +274,26 @@ export async function fetchSafeJobForActor(
       }
     }
 
+    const secret =
+      options.otpSecret !== undefined
+        ? options.otpSecret
+        : getSessionSigningSecret();
+    const arrival_otp =
+      jobRow.customer_id === actor.userId &&
+      jobRow.status === "assigned" &&
+      jobRow.claim_seq >= 1 &&
+      secret &&
+      secret.length >= 32
+        ? deriveArrivalOtp({
+            jobId: jobRow.id,
+            claimSeq: jobRow.claim_seq,
+            secret,
+          })
+        : null;
+
     return {
       ...base,
+      arrival_otp,
       worker,
     };
   }
@@ -296,6 +348,7 @@ export async function fetchJobsListForActor(
       public.ST_X(j.location::geometry) AS lng,
       j.base_price,
       j.final_price,
+      j.claim_seq,
       j.before_photo_path,
       j.after_photo_path,
       j.scheduled_for,
@@ -492,6 +545,10 @@ export function createGetJobHandler(deps: JobHandlerDeps = {}) {
         async (trx) => {
           const job = await fetchSafeJobForActor(trx, actor, jobId, {
             advanceWaveIfCustomerOpen: true,
+            otpSecret:
+              deps.otpSecret !== undefined
+                ? deps.otpSecret
+                : getSessionSigningSecret(deps.envSource ?? process.env),
           });
           if (!job) {
             throw new HttpApiError(404, "not_found", "Job not found");
@@ -620,6 +677,11 @@ export function createClaimJobHandler(deps: JobHandlerDeps = {}) {
         throw new HttpApiError(403, "forbidden", "Only workers can claim jobs");
       }
 
+      const effectiveSecret =
+        deps.otpSecret !== undefined
+          ? deps.otpSecret
+          : getSessionSigningSecret(deps.envSource ?? process.env);
+
       const payload = await withActor(
         actor,
         async (trx) => {
@@ -639,6 +701,7 @@ export function createClaimJobHandler(deps: JobHandlerDeps = {}) {
               public.ST_X(j.location::geometry) AS lng,
               j.base_price,
               j.final_price,
+              j.claim_seq,
               j.before_photo_path,
               j.after_photo_path,
               j.scheduled_for,
@@ -657,6 +720,27 @@ export function createClaimJobHandler(deps: JobHandlerDeps = {}) {
           const claimedRow = claimRes.rows[0];
           if (!claimedRow) {
             throw new HttpApiError(500, "internal_error", "Failed to claim job");
+          }
+
+          if (
+            effectiveSecret &&
+            effectiveSecret.length >= 32 &&
+            claimedRow.status === "assigned" &&
+            claimedRow.claim_seq >= 1
+          ) {
+            const derivedOtp = deriveArrivalOtp({
+              jobId: claimedRow.id,
+              claimSeq: claimedRow.claim_seq,
+              secret: effectiveSecret,
+            });
+            const otpHashHex = hashArrivalOtpSha256(derivedOtp);
+            await sql`
+              SELECT public.set_job_arrival_otp_hash(
+                ${claimedRow.id}::uuid,
+                ${claimedRow.claim_seq}::int,
+                ${otpHashHex}::text
+              )
+            `.execute(trx);
           }
 
           const custProfile = await trx
@@ -684,6 +768,304 @@ export function createClaimJobHandler(deps: JobHandlerDeps = {}) {
           "Cache-Control": "no-store",
         },
       });
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
+ * Factory for `POST /api/jobs/[id]/arrive` (Worker arrival OTP verification -> arrived_on_site -> in_progress).
+ * - Checks active lockout before comparing OTP (returns 409 conflict with locked_until / retry_after_seconds).
+ * - Compares submitted OTP against `jobs.arrival_otp_hash` using `crypto.timingSafeEqual` on fixed 32-byte SHA-256 buffers.
+ * - Commits wrong attempts in a dedicated transaction via `record_arrival_otp_failure()` so 5 failures persist cleanly.
+ * - On match, transitions `assigned -> arrived_on_site -> in_progress` inside one transaction (`job_events` logs both).
+ */
+export function createArriveJobHandler(deps: JobHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function POST(
+    request: Request,
+    context: RouteContextWithId
+  ): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request);
+      const { id: jobId } = await parseParams(jobIdParamSchema, context.params);
+
+      if (actor.role !== "worker") {
+        throw new HttpApiError(
+          403,
+          "forbidden",
+          "Only assigned workers can verify arrival OTP"
+        );
+      }
+
+      const body = await parseStrictJsonBody(arriveJobBodySchema, request);
+
+      // Step 1: Read current OTP hash and lockout state inside RLS-scoped txn
+      const jobState = await withActor(
+        actor,
+        async (trx) => {
+          const res = await sql<{
+            id: string;
+            status: JobStatus;
+            arrival_otp_hash: string | null;
+            arrival_otp_attempts: number;
+            arrival_otp_locked_until: Date | null;
+            server_now: Date;
+          }>`
+            SELECT
+              j.id,
+              j.status,
+              j.arrival_otp_hash,
+              j.arrival_otp_attempts,
+              j.arrival_otp_locked_until,
+              now() AS server_now
+            FROM public.jobs j
+            WHERE j.id = ${jobId}::uuid
+          `.execute(trx);
+
+          return res.rows[0] ?? null;
+        },
+        deps.dbClient
+      );
+
+      if (!jobState) {
+        throw new HttpApiError(404, "not_found", "Job not found");
+      }
+
+      if (jobState.status !== "assigned") {
+        throw new HttpApiError(
+          409,
+          "conflict",
+          "Arrival OTP can only be verified while the job is assigned"
+        );
+      }
+
+      if (jobState.arrival_otp_locked_until) {
+        const lockedMs = new Date(jobState.arrival_otp_locked_until).getTime();
+        const nowMs = new Date(jobState.server_now).getTime();
+        if (lockedMs > nowMs) {
+          const retryAfterSeconds = Math.max(
+            1,
+            Math.ceil((lockedMs - nowMs) / 1000)
+          );
+          throw new HttpApiError(
+            409,
+            "conflict",
+            "Arrival OTP verification is temporarily locked due to repeated invalid attempts",
+            {
+              locked_until: toIsoOrNull(jobState.arrival_otp_locked_until),
+              retry_after_seconds: retryAfterSeconds,
+            }
+          );
+        }
+      }
+
+      // Step 2: Constant-time SHA-256 OTP comparison in Node
+      const otpValid = verifyArrivalOtpHash(body.otp, jobState.arrival_otp_hash);
+
+      if (!otpValid) {
+        // Step 3A: Record failure in a dedicated committed transaction (no rollback!)
+        const failure = await withActor(
+          actor,
+          async (trx) => {
+            const res = await sql<{
+              outcome: string;
+              attempts: number;
+              locked_until: Date | null;
+              server_now: Date;
+            }>`
+              SELECT
+                f.outcome,
+                f.attempts,
+                f.locked_until,
+                now() AS server_now
+              FROM public.record_arrival_otp_failure(
+                ${jobId}::uuid,
+                ${ARRIVAL_OTP_CONFIG.maxAttempts}::int,
+                ${ARRIVAL_OTP_CONFIG.lockoutSeconds}::int
+              ) AS f
+            `.execute(trx);
+
+            return res.rows[0] ?? null;
+          },
+          deps.dbClient
+        );
+
+        if (failure?.outcome === "locked" && failure.locked_until) {
+          const lockedMs = new Date(failure.locked_until).getTime();
+          const nowMs = new Date(failure.server_now).getTime();
+          throw new HttpApiError(
+            409,
+            "conflict",
+            "Arrival OTP verification is temporarily locked due to repeated invalid attempts",
+            {
+              locked_until: toIsoOrNull(failure.locked_until),
+              retry_after_seconds: Math.max(1, Math.ceil((lockedMs - nowMs) / 1000)),
+            }
+          );
+        }
+
+        const attemptsUsed = failure?.attempts ?? jobState.arrival_otp_attempts + 1;
+        const remaining = Math.max(0, ARRIVAL_OTP_CONFIG.maxAttempts - attemptsUsed);
+
+        throw new HttpApiError(
+          422,
+          "rule_violation",
+          failure?.outcome === "locked_on_attempt"
+            ? "Invalid arrival OTP. Maximum attempts reached; verification is locked for 15 minutes."
+            : "Invalid arrival OTP",
+          {
+            attempts_used: attemptsUsed,
+            remaining_attempts: remaining,
+            ...(failure?.locked_until
+              ? {
+                  locked_until: toIsoOrNull(failure.locked_until),
+                  retry_after_seconds: ARRIVAL_OTP_CONFIG.lockoutSeconds,
+                }
+              : {}),
+          }
+        );
+      }
+
+      // Step 3B: Transition assigned -> arrived_on_site -> in_progress in one atomic transaction
+      const finalStatus = await withActor(
+        actor,
+        async (trx) => {
+          await sql`
+            SELECT status
+            FROM public.transition_job(
+              ${jobId}::uuid,
+              'arrived_on_site'::public.job_status,
+              ${JSON.stringify({ via: "arrive_otp" })}::jsonb
+            )
+          `.execute(trx);
+
+          const startRes = await sql<{ status: JobStatus }>`
+            SELECT status
+            FROM public.transition_job(
+              ${jobId}::uuid,
+              'in_progress'::public.job_status,
+              ${JSON.stringify({ via: "arrive_auto_start" })}::jsonb
+            )
+          `.execute(trx);
+
+          return startRes.rows[0]?.status ?? ("in_progress" as JobStatus);
+        },
+        deps.dbClient
+      );
+
+      return NextResponse.json(
+        { status: finalStatus },
+        {
+          status: 200,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
+ * Factory for `POST /api/jobs/[id]/complete` (Worker verifies uploaded after_photo in R2 via HEAD and marks job work_completed).
+ */
+export function createCompleteJobHandler(deps: JobHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+  const storage = deps.storage ?? createR2StorageGateway(deps.envSource);
+
+  return async function POST(
+    request: Request,
+    context: RouteContextWithId
+  ): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request);
+      const { id: jobId } = await parseParams(jobIdParamSchema, context.params);
+
+      if (actor.role !== "worker") {
+        throw new HttpApiError(
+          403,
+          "forbidden",
+          "Only assigned workers can complete jobs"
+        );
+      }
+
+      const body = await parseStrictJsonBody(completeJobBodySchema, request);
+
+      const parsedKey = parseCanonicalObjectKey(body.after_photo_path);
+      if (
+        !parsedKey ||
+        parsedKey.jobId !== jobId ||
+        parsedKey.purpose !== "after_photo"
+      ) {
+        throw new HttpApiError(
+          422,
+          "rule_violation",
+          "after_photo_path must belong to this job with purpose after_photo"
+        );
+      }
+
+      // Pre-check job ownership and state cleanly without holding DB locks across R2 HEAD
+      const currentJob = await withActor(
+        actor,
+        async (trx) =>
+          trx
+            .selectFrom("jobs")
+            .select(["id", "status"])
+            .where("id", "=", jobId)
+            .executeTakeFirst(),
+        deps.dbClient
+      );
+
+      if (!currentJob) {
+        throw new HttpApiError(404, "not_found", "Job not found");
+      }
+
+      if (currentJob.status !== "in_progress") {
+        throw new HttpApiError(
+          409,
+          "conflict",
+          "Job can only be completed while in_progress"
+        );
+      }
+
+      await verifyUploadedObject({
+        objectKey: body.after_photo_path,
+        expectedJobId: jobId,
+        expectedPurpose: "after_photo",
+        storage,
+      });
+
+      const updatedStatus = await withActor(
+        actor,
+        async (trx) => {
+          const res = await sql<{ status: JobStatus }>`
+            SELECT status
+            FROM public.transition_job(
+              ${jobId}::uuid,
+              'work_completed'::public.job_status,
+              ${JSON.stringify({ after_photo_path: body.after_photo_path })}::jsonb
+            )
+          `.execute(trx);
+
+          return res.rows[0]?.status ?? ("work_completed" as JobStatus);
+        },
+        deps.dbClient
+      );
+
+      return NextResponse.json(
+        { status: updatedStatus },
+        {
+          status: 200,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
+      );
     } catch (err) {
       return apiErrorResponse(err);
     }
