@@ -30,7 +30,11 @@
 | `claim_job(job_id, arrival_otp_hash)` | worker | Atomic first-claim-wins; increments `claim_seq` and resets OTP attempt counters |
 | `set_job_arrival_otp_hash(job_id, claim_seq, arrival_otp_hash)` | worker | Stores server-derived SHA-256 arrival OTP hash atomically within the winning claim transaction |
 | `record_arrival_otp_failure(job_id, max_attempts, lockout_seconds)` | worker | Atomically records a wrong OTP attempt and sets `arrival_otp_locked_until` on threshold without rolling back |
-| `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |
+| `request_society_membership(society_id, flat_id)` | customer | Validates `flat_id` belongs to `society_id`, rejects duplicates (`already_requested`), inserts `pending` membership |
+| `decide_society_membership(member_id, decision)` | society_admin | Locks membership `FOR UPDATE`, enforces society admin ownership (`42501`), moves `pending -> approved | rejected` |
+| `create_society_drive(skill_id, scheduled_date, expires_at, society_id)` | society_admin | Verifies society ownership + active skill + future dates (`422 invalid_dates`), creates `collecting` drive with unique `share_link_token` |
+| `open_society_drive(drive_id)` | society_admin, scheduler | Locks drive `FOR UPDATE`, enforces `collecting`, `expires_at > now()`, and `>= 1` queued job, transitions `collecting -> open` |
+| `claim_drive(drive_id)` | worker | Atomic whole-drive claim: locks `drives` then `queued_for_drive` jobs `FOR UPDATE`, checks worker verification + skill level >= max required level, assigns all jobs and increments `claim_seq` in one transaction |
 | `advance_wave(job_id)` | customer poll, scheduler | Idempotent: if the current wave has expired and the job is still `open`, create the next wave of offers (when `job_id` is NULL under system role, advances all eligible open jobs for the tick scheduler) |
 | `create_payment_attempt(job_id)` | customer | Validates `work_completed` (or retries `payment_failed` via Transition 24), reuses an active `pending` attempt, computes amounts via `compute_payment_split`, and inserts the payment row |
 | `set_payment_gateway_order_id(payment_id, gateway_order_id)` | customer | Attaches the server-created gateway order ID onto an active `pending` payment row |

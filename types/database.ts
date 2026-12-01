@@ -356,6 +356,18 @@ export interface WebhookEvents {
   received_at: Generated<Timestamp>;
 }
 
+export interface WorkerOpenDrives {
+  approx_distance_km: Numeric | null;
+  drive_id: string | null;
+  expires_at: Timestamp | null;
+  max_required_level: SkillLevel | null;
+  queued_jobs_count: number | null;
+  scheduled_date: Timestamp | null;
+  skill_id: string | null;
+  skill_name: string | null;
+  total_offered_price: Numeric | null;
+}
+
 export interface WorkerOpenOffers {
   approx_distance_km: Numeric | null;
   expires_at: Timestamp | null;
@@ -412,6 +424,7 @@ export interface DB {
   warranty_claims: WarrantyClaims;
   warranty_holds: WarrantyHolds;
   webhook_events: WebhookEvents;
+  worker_open_drives: WorkerOpenDrives;
   worker_open_offers: WorkerOpenOffers;
   worker_profiles: WorkerProfiles;
   worker_skills: WorkerSkills;

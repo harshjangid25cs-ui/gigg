@@ -22,7 +22,8 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | none |
 | `POST /societies/{id}/members` | C | `flat_id` | 201 `{member_id, status: "pending"}` | 409 already requested |
 | `POST /members/{id}/decision` | A | `decision` approve or reject | 200 `{status}` | 403 not this society's admin |
-| `POST /drives` | A | `skill_id`, `scheduled_date`, `expires_at` | 201 `{drive_id, share_link_token}` | 422 invalid dates |
+| `POST /drives` | A | `skill_id`, `scheduled_date`, `expires_at`, `society_id?` | 201 `{drive_id, share_link_token}` | 422 invalid dates |
+| `POST /drives/{id}/open` | A | none | 200 `{drive_id, status}` | 403 not this society's admin; 409 conflict; 422 empty drive |
 | `POST /drives/{id}/claim` | W | none | 200 drive | 403 not eligible; 409 `already_taken` |
 | `POST /workers/me/availability` | W | `is_available`, `location?` | 200 | none |
 | `POST /ops/claims/{id}/decision` | O | `decision` approve or reject | 200 | 409 already decided |

@@ -159,13 +159,15 @@ export function mapApiError(err: unknown): MappedApiError {
 
     if (pgErr.code === "P0001") {
       const msg = pgErr.message;
-      if (/(job|payment) not found|not_found/i.test(msg)) {
+      if (/(job|payment|society|flat|member|drive|skill) not found|not_found/i.test(msg)) {
         return {
           status: 404,
           code: "not_found",
           message: /payment not found/i.test(msg)
             ? "Requested payment was not found"
-            : "Requested job was not found",
+            : /(society|flat|member|drive|skill) not found/i.test(msg)
+              ? "Requested resource was not found"
+              : "Requested job was not found",
         };
       }
       if (/^validation_failed/i.test(msg)) {
@@ -175,50 +177,32 @@ export function mapApiError(err: unknown): MappedApiError {
           message: msg,
         };
       }
-      if (/^already_paid/i.test(msg)) {
+      if (/^(already_paid|already_requested|already_decided|hold_already_released|claim_already_exists|warranty_window_expired|otp_locked)/i.test(msg)) {
         return {
           status: 409,
           code: "conflict",
-          message: "This job has already been paid",
-        };
-      }
-      if (/^hold_already_released/i.test(msg)) {
-        return {
-          status: 409,
-          code: "conflict",
-          message: "Warranty hold has already been settled",
-        };
-      }
-      if (/^claim_already_exists/i.test(msg)) {
-        return {
-          status: 409,
-          code: "conflict",
-          message: "A warranty claim already exists for this job",
-        };
-      }
-      if (/^warranty_window_expired/i.test(msg)) {
-        return {
-          status: 409,
-          code: "conflict",
-          message: "The 48-hour warranty window has expired",
+          message: /^already_paid/i.test(msg)
+            ? "This job has already been paid"
+            : /^hold_already_released/i.test(msg)
+              ? "Warranty hold has already been settled"
+              : /^claim_already_exists/i.test(msg)
+                ? "A warranty claim already exists for this job"
+                : /^warranty_window_expired/i.test(msg)
+                  ? "The 48-hour warranty window has expired"
+                  : /^otp_locked/i.test(msg)
+                    ? "Arrival OTP verification is temporarily locked due to too many failed attempts"
+                    : msg,
         };
       }
       if (/^already_taken/i.test(msg)) {
         return {
           status: 409,
           code: "already_taken",
-          message: "This job has already been claimed by another worker",
-        };
-      }
-      if (/^otp_locked/i.test(msg)) {
-        return {
-          status: 409,
-          code: "conflict",
-          message: "Arrival OTP verification is temporarily locked due to too many failed attempts",
+          message: "This resource has already been claimed by another worker",
         };
       }
       if (
-        /^(rule_violation|service_inactive|drive_skill_mismatch|invalid_location|kyc_not_verified)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
+        /^(rule_violation|service_inactive|drive_skill_mismatch|drive_empty|invalid_dates|multiple_societies_found|invalid_location|kyc_not_verified)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
           msg
         )
       ) {
