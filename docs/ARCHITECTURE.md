@@ -25,7 +25,7 @@
 | `transition_job(job_id, to_status, metadata)` | any allowed role | Validates the transition against `STATE_MACHINE.md`, applies it, trigger logs `job_events` |
 | `claim_job(job_id)` | worker | Atomic first-claim-wins (below) |
 | `claim_drive(drive_id)` | worker | Atomic whole-drive claim, assigns all drive jobs in the same transaction |
-| `advance_wave(job_id)` | customer poll, scheduler | Idempotent: if the current wave has expired and the job is still `open`, create the next wave of offers |
+| `advance_wave(job_id)` | customer poll, scheduler | Idempotent: if the current wave has expired and the job is still `open`, create the next wave of offers (when `job_id` is NULL under system role, advances all eligible open jobs for the tick scheduler) |
 | `create_payment_attempt(job_id)` | customer | Computes amounts per `MONEY_FLOW.md`, inserts the payment row |
 | `record_webhook_event(provider, external_event_id, event_type, payload)` | server only | Inserts the event; returns whether it was new |
 | `apply_payment_success(payment_id)` | server only | Creates the warranty hold, queues payouts, transitions the job |
@@ -37,7 +37,7 @@
 ## Dispatch
 1. Booking inserts a job (`open`) and wave 1 offers in one transaction.
 2. Eligible workers: `is_available`, `kyc_status = 'verified'`, `last_seen_at` within the freshness window, skill matches the service, `skill_level >= services.required_level`, within the wave radius, rating at or above the wave minimum.
-3. Offers are rows in `job_offers` with `expires_at`. Workers see only a redacted offer: service, approximate distance, price.
+3. Offers are rows in `job_offers` with `expires_at`. Workers see only a redacted offer (`worker_open_offers` view): service, approximate distance, price. Customers polling an assigned job read the worker's name and ratings via the `assigned_worker_profiles` view.
 4. Wave config (provisional starting values, tune with pilot data): wave 1 radius 3000 m, min rating 4.0, ttl 30 s; wave 2 radius 6000 m, min rating 3.5, ttl 60 s; the final wave repeats every 60 s until the job expires.
 5. Job `expires_at` for on-demand is `created_at + 3 hours`.
 6. Delivery in v1 is polling: workers poll `GET /me/offers`, customers poll `GET /jobs/{id}`, every 3 seconds while the screen is open. The customer's poll calls `advance_wave`, and the minute tick calls it as a backstop.

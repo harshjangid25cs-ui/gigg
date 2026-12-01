@@ -7,10 +7,16 @@ export const envSchema = z.object({
 
 export const runtimeEnvSchema = z.object({
   DATABASE_URL: z.url(),
+  CRON_SECRET: z.string().min(16).optional(),
+});
+
+export const cronEnvSchema = z.object({
+  CRON_SECRET: z.string().min(16),
 });
 
 export type Env = z.infer<typeof envSchema>;
 export type RuntimeEnv = z.infer<typeof runtimeEnvSchema>;
+export type CronEnv = z.infer<typeof cronEnvSchema>;
 
 function parseSanitizedEnv<TSchema extends z.ZodType>(
   schema: TSchema,
@@ -45,4 +51,12 @@ export function getEnv(envSource: Record<string, string | undefined> = process.e
  */
 export function getRuntimeEnv(envSource: Record<string, string | undefined> = process.env): RuntimeEnv {
   return parseSanitizedEnv(runtimeEnvSchema, envSource);
+}
+
+/**
+ * Validates cron/internal tick secret (`CRON_SECRET`, minimum 16 chars).
+ * Called exclusively by `/api/internal/tick` so standard endpoints never require it.
+ */
+export function getCronEnv(envSource: Record<string, string | undefined> = process.env): CronEnv {
+  return parseSanitizedEnv(cronEnvSchema, envSource);
 }

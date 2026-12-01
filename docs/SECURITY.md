@@ -8,7 +8,7 @@ Roles: `customer` (C), `worker` (W), `society_admin` (A), `super_admin` (O for o
 | public_profiles (view: id, full_name) | R counterparties on shared jobs | R counterparties on shared jobs | R members of own society | R all |
 | device_tokens | RIUD own | RIUD own | RIUD own | none |
 | payout_accounts | R own, safe columns via view; writes server | same | same | R last4 only |
-| worker_profiles | none (assigned worker's name and ratings via view) | R own; U availability and location via function | none | R all; kyc writes server |
+| worker_profiles | none (assigned worker's name and ratings via `assigned_worker_profiles` view) | R own; U availability and location via function | none | R all; kyc writes server |
 | skills, services | R | R | R | RIUD |
 | worker_skills | none | R own | none | RIUD |
 | societies | R own society name | none | R own; U name and address | RIUD |
@@ -16,7 +16,7 @@ Roles: `customer` (C), `worker` (W), `society_admin` (A), `super_admin` (O for o
 | society_members | I own pending; R own | none | R and U (approve or reject) own society | RIUD |
 | drives | R own society's collecting or open drives | R open drives, redacted; R full for the drive they claimed | RIUD own society | RIUD |
 | jobs | R own; I via function | R only where `worker_id` is the actor; never open jobs | R own society's drive jobs via `society_drive_jobs` view (`service_id`, `status`, `flat_id`, `scheduled_for`); no direct `jobs` table read | R all |
-| job_offers | none | R own | none | R all |
+| job_offers | none | R own (redacted open offers with service name via `worker_open_offers` view) | none | R all |
 | job_messages | R on own job; I while channel open | same | none | R all |
 | price_revisions | R own job; respond via function | I via function on own job; R own | none | R all |
 | job_events | R own job | R own job | none | R all |

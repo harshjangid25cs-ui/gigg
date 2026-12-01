@@ -71,3 +71,13 @@ export async function resolveServerActor(
 
   return parsed.data;
 }
+
+/**
+ * Fail-closed default verifier while O-03 (auth provider) remains open.
+ * Always yields `null`, causing `resolveServerActor` to reject with `UnauthenticatedError` (401).
+ */
+export const unconfiguredAuthVerifier: AuthSessionVerifier = {
+  async verifySession() {
+    return null;
+  },
+};

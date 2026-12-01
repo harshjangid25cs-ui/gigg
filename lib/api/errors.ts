@@ -1,0 +1,197 @@
+import { NextResponse } from "next/server";
+import * as z from "zod";
+import { ForbiddenRoleError, UnauthenticatedError } from "@/lib/auth";
+
+export type ApiErrorCode =
+  | "validation_failed"
+  | "unauthenticated"
+  | "forbidden"
+  | "not_found"
+  | "conflict"
+  | "already_taken"
+  | "rule_violation"
+  | "internal_error";
+
+export type ApiErrorBody = {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+  };
+};
+
+export type MappedApiError = {
+  status: number;
+  code: ApiErrorCode;
+  message: string;
+};
+
+export class HttpApiError extends Error {
+  readonly status: number;
+  readonly code: ApiErrorCode;
+
+  constructor(status: number, code: ApiErrorCode, message: string) {
+    super(message);
+    this.name = "HttpApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function extractPgError(
+  err: unknown
+): { code?: string; message: string } | null {
+  if (typeof err !== "object" || err === null) {
+    return null;
+  }
+
+  const candidate = err as {
+    code?: unknown;
+    message?: unknown;
+    cause?: unknown;
+  };
+
+  if (typeof candidate.code === "string") {
+    return {
+      code: candidate.code,
+      message:
+        typeof candidate.message === "string"
+          ? candidate.message
+          : "Database error",
+    };
+  }
+
+  if (typeof candidate.cause === "object" && candidate.cause !== null) {
+    const cause = candidate.cause as { code?: unknown; message?: unknown };
+    if (typeof cause.code === "string") {
+      return {
+        code: cause.code,
+        message:
+          typeof cause.message === "string"
+            ? cause.message
+            : "Database error",
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Maps auth, Zod, HTTP, and Postgres errors cleanly onto docs/API_CONTRACTS.md statuses.
+ */
+export function mapApiError(err: unknown): MappedApiError {
+  if (err instanceof HttpApiError) {
+    return {
+      status: err.status,
+      code: err.code,
+      message: err.message,
+    };
+  }
+
+  if (err instanceof UnauthenticatedError) {
+    return {
+      status: 401,
+      code: "unauthenticated",
+      message: err.message,
+    };
+  }
+
+  if (err instanceof ForbiddenRoleError) {
+    return {
+      status: 403,
+      code: "forbidden",
+      message: err.message,
+    };
+  }
+
+  if (err instanceof z.ZodError) {
+    const details = err.issues
+      .map((issue) => {
+        const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+        return `${path}${issue.message}`;
+      })
+      .join("; ");
+    return {
+      status: 400,
+      code: "validation_failed",
+      message: details || "Invalid request input",
+    };
+  }
+
+  const pgErr = extractPgError(err);
+  if (pgErr?.code) {
+    if (pgErr.code === "42501") {
+      return {
+        status: 403,
+        code: "forbidden",
+        message: "You are not authorized to perform this action",
+      };
+    }
+
+    if (pgErr.code === "22P02") {
+      return {
+        status: 400,
+        code: "validation_failed",
+        message: "Invalid input identifier format",
+      };
+    }
+
+    if (pgErr.code === "P0001") {
+      const msg = pgErr.message;
+      if (/job not found|not_found/i.test(msg)) {
+        return {
+          status: 404,
+          code: "not_found",
+          message: "Requested job was not found",
+        };
+      }
+      if (/^already_taken/i.test(msg)) {
+        return {
+          status: 409,
+          code: "already_taken",
+          message: "This job has already been claimed by another worker",
+        };
+      }
+      if (
+        /after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
+          msg
+        )
+      ) {
+        return {
+          status: 422,
+          code: "rule_violation",
+          message: msg,
+        };
+      }
+      return {
+        status: 409,
+        code: "conflict",
+        message: msg,
+      };
+    }
+  }
+
+  return {
+    status: 500,
+    code: "internal_error",
+    message: "Internal server error",
+  };
+}
+
+export function apiErrorResponse(err: unknown): NextResponse<ApiErrorBody> {
+  const mapped = mapApiError(err);
+  return NextResponse.json(
+    {
+      error: {
+        code: mapped.code,
+        message: mapped.message,
+      },
+    },
+    {
+      status: mapped.status,
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    }
+  );
+}

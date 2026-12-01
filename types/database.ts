@@ -58,6 +58,14 @@ export type SkillLevel = "heavy" | "standard";
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AssignedWorkerProfiles {
+  avg_rating: Numeric | null;
+  full_name: string | null;
+  job_id: string | null;
+  rating_count: number | null;
+  worker_id: string | null;
+}
+
 export interface DeviceTokens {
   id: Generated<string>;
   platform: string;
@@ -344,6 +352,17 @@ export interface WebhookEvents {
   received_at: Generated<Timestamp>;
 }
 
+export interface WorkerOpenOffers {
+  approx_distance_km: Numeric | null;
+  expires_at: Timestamp | null;
+  job_id: string | null;
+  offer_id: string | null;
+  offered_at: Timestamp | null;
+  offered_price: Numeric | null;
+  service: string | null;
+  wave_number: number | null;
+}
+
 export interface WorkerProfiles {
   aadhaar_last4: string | null;
   avg_rating: Generated<Numeric>;
@@ -363,6 +382,7 @@ export interface WorkerSkills {
 }
 
 export interface DB {
+  assigned_worker_profiles: AssignedWorkerProfiles;
   device_tokens: DeviceTokens;
   disputes: Disputes;
   drives: Drives;
@@ -388,6 +408,7 @@ export interface DB {
   warranty_claims: WarrantyClaims;
   warranty_holds: WarrantyHolds;
   webhook_events: WebhookEvents;
+  worker_open_offers: WorkerOpenOffers;
   worker_profiles: WorkerProfiles;
   worker_skills: WorkerSkills;
 }
