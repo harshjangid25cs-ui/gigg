@@ -4,16 +4,20 @@ import { DISPATCH_CONFIG } from "@/lib/config";
 import { withSystem, type DbClient } from "@/lib/db";
 import { assertCronAuthorized } from "@/lib/api/cron-auth";
 import { apiErrorResponse } from "@/lib/api/errors";
+import type { PaymentGateway } from "@/lib/payments/gateway";
+import { dispatchQueuedPayouts } from "@/lib/payments/payout-dispatcher";
 
 export type TickHandlerDeps = {
   dbClient?: DbClient;
+  gateway?: PaymentGateway;
   envSource?: Record<string, string | undefined>;
 };
 
 /**
  * Factory for `POST /api/internal/tick` (Scheduler backstop).
- * T06 scope: validates bearer `CRON_SECRET` via SHA-256 + `timingSafeEqual`
- * and executes idempotent `advance_wave(NULL, DISPATCH_CONFIG)` inside `withSystem()`.
+ * Validates bearer `CRON_SECRET` via SHA-256 + `timingSafeEqual`, executes
+ * idempotent `advance_wave(NULL, DISPATCH_CONFIG)` inside `withSystem()`,
+ * and dispatches eligible queued payouts outside DB locks.
  */
 export function createTickHandler(deps: TickHandlerDeps = {}) {
   return async function POST(request: Request): Promise<Response> {
@@ -30,12 +34,19 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
         return res.rows[0]?.offers_created ?? 0;
       }, deps.dbClient);
 
+      const payouts = await dispatchQueuedPayouts({
+        dbClient: deps.dbClient,
+        gateway: deps.gateway,
+        envSource: deps.envSource,
+      });
+
       return NextResponse.json(
         {
           steps: {
             advance_wave: {
               offers_created: Number(offersCreated),
             },
+            payouts,
           },
         },
         {

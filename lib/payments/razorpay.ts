@@ -4,8 +4,10 @@ import { HttpApiError } from "@/lib/api/errors";
 import { getRazorpayWebhookSecret } from "@/lib/env";
 import type {
   CreateGatewayOrderInput,
+  CreateGatewayPayoutInput,
   ExistingGatewayOrderInput,
   GatewayOrder,
+  GatewayPayout,
   PaymentGateway,
   VerifiedWebhookEvent,
 } from "@/lib/payments/gateway";
@@ -13,6 +15,7 @@ import type {
 const uuidSchema = z.uuid();
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 const RAZORPAY_ORDERS_URL = "https://api.razorpay.com/v1/orders";
+const RAZORPAYX_PAYOUTS_URL = "https://api.razorpay.com/v1/payouts";
 
 export const RAZORPAY_SIGNATURE_HEADER = "x-razorpay-signature";
 export const RAZORPAY_EVENT_ID_HEADER = "x-razorpay-event-id";
@@ -57,6 +60,33 @@ function deriveDeterministicOfflineOrderId(input: CreateGatewayOrderInput): stri
     .digest("hex")
     .slice(0, 14);
   return `order_${digest}`;
+}
+
+function deriveDeterministicOfflinePayoutId(input: CreateGatewayPayoutInput): string {
+  const digest = crypto
+    .createHmac("sha256", "giggs:razorpayx:offline-payout:v1")
+    .update(
+      `${input.payoutId}:${input.idempotencyKey}:${input.amountPaise}:${input.currency}`
+    )
+    .digest("hex")
+    .slice(0, 14);
+  return `pout_${digest}`;
+}
+
+function mapRazorpayPayoutStatus(rawStatus: unknown): GatewayPayout["status"] {
+  const status = typeof rawStatus === "string" ? rawStatus.toLowerCase() : "";
+  if (status === "processed") {
+    return "paid";
+  }
+  if (
+    status === "failed" ||
+    status === "rejected" ||
+    status === "cancelled" ||
+    status === "reversed"
+  ) {
+    return "failed";
+  }
+  return "processing";
 }
 
 /**
@@ -158,6 +188,94 @@ export class RazorpayPaymentGateway implements PaymentGateway {
         job_id: input.jobId,
         attempt_number: String(input.attemptNumber),
       },
+    };
+  }
+
+  async createPayout(input: CreateGatewayPayoutInput): Promise<GatewayPayout> {
+    if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+      throw new HttpApiError(
+        400,
+        "validation_failed",
+        "Gateway payout amount must be a positive integer in paise"
+      );
+    }
+
+    const idempotencyKey = readOptionalNonEmptyString(input.idempotencyKey);
+    if (!idempotencyKey) {
+      throw new HttpApiError(
+        400,
+        "validation_failed",
+        "Payout idempotencyKey is required"
+      );
+    }
+
+    const env = input.envSource ?? process.env;
+    const keyId = readOptionalNonEmptyString(env.RAZORPAY_KEY_ID);
+    const keySecret = readOptionalNonEmptyString(env.RAZORPAY_KEY_SECRET);
+    const accountNumber = readOptionalNonEmptyString(env.RAZORPAYX_ACCOUNT_NUMBER);
+
+    const credCount = [keyId, keySecret, accountNumber].filter(Boolean).length;
+    if (credCount > 0 && credCount < 3) {
+      throw new Error("Incomplete RazorpayX API credentials configuration");
+    }
+
+    if (credCount === 0) {
+      return {
+        id: deriveDeterministicOfflinePayoutId(input),
+        provider: "razorpay",
+        status: "processing",
+        idempotencyKey,
+        mode: "offline",
+      };
+    }
+
+    const fundAccountId = readOptionalNonEmptyString(input.fundAccountId);
+    if (!fundAccountId) {
+      throw new Error("Missing provider_fund_account_id for live payout dispatch");
+    }
+
+    const basicAuth = Buffer.from(`${keyId}:${keySecret}`, "utf8").toString("base64");
+    const response = await fetch(RAZORPAYX_PAYOUTS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/json",
+        "X-Payout-Idempotency": idempotencyKey,
+      },
+      body: JSON.stringify({
+        account_number: accountNumber,
+        fund_account_id: fundAccountId,
+        amount: input.amountPaise,
+        currency: input.currency,
+        mode: input.accountType === "upi" ? "UPI" : "IMPS",
+        purpose: "payout",
+        queue_if_low_balance: true,
+        reference_id: input.payoutId,
+        notes: {
+          payout_id: input.payoutId,
+          job_id: input.jobId,
+          payout_type: input.payoutType,
+          idempotency_key: idempotencyKey,
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`RazorpayX payout creation failed (${response.status})`);
+    }
+
+    const body = (await response.json()) as { id?: unknown; status?: unknown };
+    const providerRef = readOptionalNonEmptyString(body?.id);
+    if (!providerRef) {
+      throw new Error("RazorpayX returned an invalid payout payload");
+    }
+
+    return {
+      id: providerRef,
+      provider: "razorpay",
+      status: mapRazorpayPayoutStatus(body?.status),
+      idempotencyKey,
+      mode: "live",
     };
   }
 
@@ -273,6 +391,62 @@ export class RazorpayPaymentGateway implements PaymentGateway {
         paymentId,
         gatewayOrderId,
         gatewayTxnId,
+        rawPayload,
+      };
+    }
+
+    const payoutEntity = asRecord(asRecord(payloadWrapper?.payout)?.entity);
+    const payoutNotes = asRecord(payoutEntity?.notes);
+    const payoutId =
+      readOptionalUuid(payoutNotes?.payout_id) ??
+      readOptionalUuid(payoutEntity?.reference_id);
+    const providerRef = readOptionalNonEmptyString(payoutEntity?.id);
+    const idempotencyKey =
+      readOptionalNonEmptyString(payoutEntity?.idempotency_key) ??
+      readOptionalNonEmptyString(payoutNotes?.idempotency_key);
+
+    if (eventType === "payout.processed") {
+      if (!providerRef || (!payoutId && !providerRef && !idempotencyKey)) {
+        throw new HttpApiError(
+          400,
+          "validation_failed",
+          "Payout processed webhook missing payout id or reference"
+        );
+      }
+
+      return {
+        kind: "payout_processed",
+        provider: "razorpay",
+        externalEventId,
+        eventType,
+        payoutId,
+        providerRef,
+        idempotencyKey,
+        rawPayload,
+      };
+    }
+
+    if (
+      eventType === "payout.failed" ||
+      eventType === "payout.reversed" ||
+      eventType === "payout.rejected"
+    ) {
+      if (!payoutId && !providerRef && !idempotencyKey) {
+        throw new HttpApiError(
+          400,
+          "validation_failed",
+          "Payout failure webhook missing payout id or reference"
+        );
+      }
+
+      return {
+        kind: "payout_failed",
+        provider: "razorpay",
+        externalEventId,
+        eventType,
+        payoutId,
+        providerRef,
+        idempotencyKey,
         rawPayload,
       };
     }

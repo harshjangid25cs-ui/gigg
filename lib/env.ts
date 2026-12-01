@@ -27,6 +27,7 @@ export const paymentEnvSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().min(1),
   RAZORPAY_KEY_ID: z.string().min(1).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+  RAZORPAYX_ACCOUNT_NUMBER: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

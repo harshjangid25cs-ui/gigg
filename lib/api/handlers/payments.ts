@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { sql } from "kysely";
+import { sql, type Transaction } from "kysely";
 import * as z from "zod";
+import type { DB } from "@/types/database";
 import {
   defaultSessionVerifier,
   resolveServerActor,
@@ -59,6 +60,32 @@ type PaymentApplyRow = {
   job_id: string;
   job_status: JobStatus;
 };
+
+type PayoutApplyRow = {
+  outcome: string;
+  payout_id: string;
+  status: string;
+  provider_ref: string | null;
+};
+
+async function runWebhookApplyWithSavepoint(
+  trx: Transaction<DB>,
+  notFoundPattern: RegExp,
+  ignoredOutcome: string,
+  applyFn: () => Promise<string>
+): Promise<string> {
+  await sql`SAVEPOINT sp_webhook_apply`.execute(trx);
+  try {
+    return await applyFn();
+  } catch (applyErr) {
+    const pgErr = extractPgError(applyErr);
+    if (pgErr?.code === "P0001" && notFoundPattern.test(pgErr.message)) {
+      await sql`ROLLBACK TO SAVEPOINT sp_webhook_apply`.execute(trx);
+      return ignoredOutcome;
+    }
+    throw applyErr;
+  }
+}
 
 /**
  * Factory for `POST /api/jobs/[id]/pay` (Customer initiates or retries payment for a completed job).
@@ -266,54 +293,76 @@ export function createWebhookHandler(deps: PaymentHandlerDeps = {}) {
         let outcome = "ignored";
 
         if (verifiedEvent.kind === "payment_captured") {
-          await sql`SAVEPOINT sp_webhook_apply`.execute(trx);
-          try {
-            const applyRes = await sql<PaymentApplyRow>`
-              SELECT outcome, payment_id, job_id, job_status
-              FROM public.apply_payment_success(
-                ${verifiedEvent.paymentId}::uuid,
-                ${verifiedEvent.gatewayTxnId}::text,
-                ${MONEY_CONFIG.warrantyHours}::int,
-                ${verifiedEvent.gatewayOrderId}::text
-              )
-            `.execute(trx);
-            outcome = applyRes.rows[0]?.outcome ?? "applied";
-          } catch (applyErr) {
-            const pgErr = extractPgError(applyErr);
-            if (
-              pgErr?.code === "P0001" &&
-              /payment not found/i.test(pgErr.message)
-            ) {
-              await sql`ROLLBACK TO SAVEPOINT sp_webhook_apply`.execute(trx);
-              outcome = "ignored_unknown_payment";
-            } else {
-              throw applyErr;
+          outcome = await runWebhookApplyWithSavepoint(
+            trx,
+            /payment not found/i,
+            "ignored_unknown_payment",
+            async () => {
+              const applyRes = await sql<PaymentApplyRow>`
+                SELECT outcome, payment_id, job_id, job_status
+                FROM public.apply_payment_success(
+                  ${verifiedEvent.paymentId}::uuid,
+                  ${verifiedEvent.gatewayTxnId}::text,
+                  ${MONEY_CONFIG.warrantyHours}::int,
+                  ${verifiedEvent.gatewayOrderId}::text
+                )
+              `.execute(trx);
+              return applyRes.rows[0]?.outcome ?? "applied";
             }
-          }
+          );
         } else if (verifiedEvent.kind === "payment_failed") {
-          await sql`SAVEPOINT sp_webhook_apply`.execute(trx);
-          try {
-            const failRes = await sql<PaymentApplyRow>`
-              SELECT outcome, payment_id, job_id, job_status
-              FROM public.apply_payment_failure(
-                ${verifiedEvent.paymentId}::uuid,
-                ${verifiedEvent.gatewayTxnId}::text,
-                ${verifiedEvent.gatewayOrderId}::text
-              )
-            `.execute(trx);
-            outcome = failRes.rows[0]?.outcome ?? "failed";
-          } catch (applyErr) {
-            const pgErr = extractPgError(applyErr);
-            if (
-              pgErr?.code === "P0001" &&
-              /payment not found/i.test(pgErr.message)
-            ) {
-              await sql`ROLLBACK TO SAVEPOINT sp_webhook_apply`.execute(trx);
-              outcome = "ignored_unknown_payment";
-            } else {
-              throw applyErr;
+          outcome = await runWebhookApplyWithSavepoint(
+            trx,
+            /payment not found/i,
+            "ignored_unknown_payment",
+            async () => {
+              const failRes = await sql<PaymentApplyRow>`
+                SELECT outcome, payment_id, job_id, job_status
+                FROM public.apply_payment_failure(
+                  ${verifiedEvent.paymentId}::uuid,
+                  ${verifiedEvent.gatewayTxnId}::text,
+                  ${verifiedEvent.gatewayOrderId}::text
+                )
+              `.execute(trx);
+              return failRes.rows[0]?.outcome ?? "failed";
             }
-          }
+          );
+        } else if (verifiedEvent.kind === "payout_processed") {
+          outcome = await runWebhookApplyWithSavepoint(
+            trx,
+            /payout not found/i,
+            "ignored_unknown_payout",
+            async () => {
+              const settleRes = await sql<PayoutApplyRow>`
+                SELECT outcome, payout_id, status::text, provider_ref
+                FROM public.apply_payout_webhook(
+                  ${verifiedEvent.payoutId}::uuid,
+                  ${verifiedEvent.providerRef}::text,
+                  'paid'::public.payout_status,
+                  ${verifiedEvent.idempotencyKey}::text
+                )
+              `.execute(trx);
+              return settleRes.rows[0]?.outcome ?? "settled_paid";
+            }
+          );
+        } else if (verifiedEvent.kind === "payout_failed") {
+          outcome = await runWebhookApplyWithSavepoint(
+            trx,
+            /payout not found/i,
+            "ignored_unknown_payout",
+            async () => {
+              const settleRes = await sql<PayoutApplyRow>`
+                SELECT outcome, payout_id, status::text, provider_ref
+                FROM public.apply_payout_webhook(
+                  ${verifiedEvent.payoutId}::uuid,
+                  ${verifiedEvent.providerRef}::text,
+                  'failed'::public.payout_status,
+                  ${verifiedEvent.idempotencyKey}::text
+                )
+              `.execute(trx);
+              return settleRes.rows[0]?.outcome ?? "settled_failed";
+            }
+          );
         }
 
         await sql`

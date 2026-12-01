@@ -39,6 +39,10 @@
 | `apply_payment_success(payment_id, gateway_txn_id, warranty_hours)` | server only | Locks job then payment, creates warranty hold, queues deterministic payouts, transitions job to `paid_initial` |
 | `apply_payment_failure(payment_id, gateway_txn_id)` | server only | Locks job then payment, marks pending payment `failed`, transitions job to `payment_failed` |
 | `mark_webhook_event_processed(event_id)` | server only | Sets `webhook_events.processed_at = now()` after transaction success |
+| `enqueue_payout(job_id, payout_type, recipient_user_id, amount, payment_id, claim_id)` | server / internal | Locks job `FOR UPDATE`, builds deterministic `idempotency_key` (`MONEY_FLOW.md`), attaches default verified `payout_account_id` if present, and inserts/deduplicates `payouts` via `ON CONFLICT DO NOTHING` |
+| `claim_queued_payouts(limit)` | server / scheduler | Binds newly verified `payout_accounts`, locks eligible `'queued'` rows (`FOR UPDATE SKIP LOCKED`), marks `'processing'`, and returns payout + `provider_fund_account_id` for server dispatch (counting skipped unverified rows) |
+| `mark_payout_dispatch_result(payout_id, status, provider_ref)` | server / scheduler | Locks job then payout `FOR UPDATE`, stores `provider_ref` (`'processing'`) or marks `'failed'` monotonically after external gateway call |
+| `apply_payout_webhook(payout_id, provider_ref, status, idempotency_key)` | server only | Locks job then payout `FOR UPDATE`, transitions `'processing'`/`'queued'` to `'paid'`/`'failed'` with `processed_at = now()`, preserving monotonic idempotency once `'paid'` |
 | `release_warranty_hold(job_id)` | scheduler | Releases the hold if no claim exists and the window has passed |
 | `file_warranty_claim(job_id, reason, photo_key)` | customer | Locks the hold row, creates the claim if still allowed |
 | `assign_rework(claim_id, worker_id)` | ops | Assigns the rework worker, transitions to `rework_in_progress` |
@@ -80,7 +84,7 @@
   ```
 
 ## Scheduled work (`POST /api/internal/tick`, every minute, bearer-secret protected, idempotent)
-- Every tick: `expire_stale()`, `advance_wave` for open jobs, no-show check.
+- Every tick: `expire_stale()`, `advance_wave` for open jobs, no-show check, `dispatchQueuedPayouts` for eligible queued payouts.
 - Every 5th tick: `release_warranty_hold` for holds past `release_at`.
 - Daily: retention cleanup. Delete R2 objects past the retention window, then clear the keys and old message and incident data.
 - Each step is safe to run twice. The tick returns what it did so a missed minute can be audited.
