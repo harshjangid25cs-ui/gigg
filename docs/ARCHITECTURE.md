@@ -43,8 +43,8 @@
 | `claim_queued_payouts(limit)` | server / scheduler | Binds newly verified `payout_accounts`, locks eligible `'queued'` rows (`FOR UPDATE SKIP LOCKED`), marks `'processing'`, and returns payout + `provider_fund_account_id` for server dispatch (counting skipped unverified rows) |
 | `mark_payout_dispatch_result(payout_id, status, provider_ref)` | server / scheduler | Locks job then payout `FOR UPDATE`, stores `provider_ref` (`'processing'`) or marks `'failed'` monotonically after external gateway call |
 | `apply_payout_webhook(payout_id, provider_ref, status, idempotency_key)` | server only | Locks job then payout `FOR UPDATE`, transitions `'processing'`/`'queued'` to `'paid'`/`'failed'` with `processed_at = now()`, preserving monotonic idempotency once `'paid'` |
-| `release_warranty_hold(job_id)` | scheduler | Releases the hold if no claim exists and the window has passed |
-| `file_warranty_claim(job_id, reason, photo_key)` | customer | Locks the hold row, creates the claim if still allowed |
+| `release_warranty_hold(job_id)` | scheduler | Locks `jobs` (`FOR UPDATE` for single job, `FOR UPDATE SKIP LOCKED` when `job_id` is `NULL` in tick sweep), verifies `paid_initial` + `held` + `release_at <= now()` + no claim exists, releases hold to `released_to_worker`, queues `warranty_hold_release` payout, and transitions job to `closed` (`channel_closed_at` set) |
+| `file_warranty_claim(job_id, reason, photo_key)` | customer | Locks `jobs` then `warranty_holds` (`FOR UPDATE`), verifies `paid_initial` + `held` + `now() < release_at` + single claim per job, creates claim, and transitions job to `warranty_claim_under_review` |
 | `assign_rework(claim_id, worker_id)` | ops | Assigns the rework worker, transitions to `rework_in_progress` |
 | `expire_stale()` | scheduler | Expires open jobs, queued drive jobs, drives, stale offers |
 
@@ -84,9 +84,8 @@
   ```
 
 ## Scheduled work (`POST /api/internal/tick`, every minute, bearer-secret protected, idempotent)
-- Every tick: `expire_stale()`, `advance_wave` for open jobs, no-show check, `dispatchQueuedPayouts` for eligible queued payouts.
-- Every 5th tick: `release_warranty_hold` for holds past `release_at`.
-- Daily: retention cleanup. Delete R2 objects past the retention window, then clear the keys and old message and incident data.
+- Every tick: `expire_stale()`, `advance_wave` for open jobs, no-show check, `release_warranty_hold(NULL)` for holds past `release_at`, `dispatchQueuedPayouts` for eligible queued payouts.
+- Periodic / daily: retention cleanup. Delete R2 objects past the retention window, then clear the keys and old message and incident data.
 - Each step is safe to run twice. The tick returns what it did so a missed minute can be audited.
 
 ## Environments

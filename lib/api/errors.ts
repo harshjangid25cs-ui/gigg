@@ -182,6 +182,27 @@ export function mapApiError(err: unknown): MappedApiError {
           message: "This job has already been paid",
         };
       }
+      if (/^hold_already_released/i.test(msg)) {
+        return {
+          status: 409,
+          code: "conflict",
+          message: "Warranty hold has already been settled",
+        };
+      }
+      if (/^claim_already_exists/i.test(msg)) {
+        return {
+          status: 409,
+          code: "conflict",
+          message: "A warranty claim already exists for this job",
+        };
+      }
+      if (/^warranty_window_expired/i.test(msg)) {
+        return {
+          status: 409,
+          code: "conflict",
+          message: "The 48-hour warranty window has expired",
+        };
+      }
       if (/^already_taken/i.test(msg)) {
         return {
           status: 409,
@@ -197,7 +218,7 @@ export function mapApiError(err: unknown): MappedApiError {
         };
       }
       if (
-        /^(service_inactive|drive_skill_mismatch|invalid_location|kyc_not_verified)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
+        /^(rule_violation|service_inactive|drive_skill_mismatch|invalid_location|kyc_not_verified)|after_photo_path|required to complete|cannot revert|must revert|no pending price revision|no open dispute/i.test(
           msg
         )
       ) {

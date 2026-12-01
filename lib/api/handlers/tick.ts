@@ -34,6 +34,14 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
         return res.rows[0]?.offers_created ?? 0;
       }, deps.dbClient);
 
+      const releasedCount = await withSystem(async (trx) => {
+        const res = await sql<{ released_count: number }>`
+          SELECT released_count
+          FROM public.release_warranty_hold(NULL::uuid)
+        `.execute(trx);
+        return res.rows[0]?.released_count ?? 0;
+      }, deps.dbClient);
+
       const payouts = await dispatchQueuedPayouts({
         dbClient: deps.dbClient,
         gateway: deps.gateway,
@@ -45,6 +53,9 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
           steps: {
             advance_wave: {
               offers_created: Number(offersCreated),
+            },
+            release_warranty_hold: {
+              released_count: Number(releasedCount),
             },
             payouts,
           },
