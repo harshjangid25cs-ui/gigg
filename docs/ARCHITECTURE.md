@@ -25,6 +25,8 @@
 | `create_job(service_id, lng, lat, service_address, flat_id, drive_id, scheduled_for, dispatch_config)` | customer | Validates active rate-card service (and approved society membership if drive), snapshots `base_price`, inserts job, and dispatches Wave 1 offers for direct bookings |
 | `set_worker_availability(is_available, lng, lat)` | worker | Updates worker `is_available`, `last_seen_at`, and optional `location` after verifying `kyc_status = 'verified'` when going available |
 | `transition_job(job_id, to_status, metadata)` | any allowed role | Validates the transition against `STATE_MACHINE.md`, applies it, trigger logs `job_events` |
+| `propose_price_revision(job_id, proposed_amount, reason, photo_path)` | worker | Locks job `FOR UPDATE`, validates `in_progress` and no active pending revision, inserts `price_revisions`, and calls `transition_job(..., 'price_revision_pending')` |
+| `respond_to_price_revision(revision_id, decision)` | customer | Locks job then revision `FOR UPDATE`, enforces `pending` status (`409` if already responded), and calls `transition_job` (`approve -> in_progress`, `reject -> work_completed`) |
 | `claim_job(job_id, arrival_otp_hash)` | worker | Atomic first-claim-wins; increments `claim_seq` and resets OTP attempt counters |
 | `set_job_arrival_otp_hash(job_id, claim_seq, arrival_otp_hash)` | worker | Stores server-derived SHA-256 arrival OTP hash atomically within the winning claim transaction |
 | `record_arrival_otp_failure(job_id, max_attempts, lockout_seconds)` | worker | Atomically records a wrong OTP attempt and sets `arrival_otp_locked_until` on threshold without rolling back |

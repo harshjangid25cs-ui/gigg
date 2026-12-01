@@ -39,6 +39,13 @@ export function WorkerJobExecution({
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
 
+  // Price revision proposal state
+  const [revisionAmount, setRevisionAmount] = useState("");
+  const [revisionReason, setRevisionReason] = useState("");
+  const [revisionFile, setRevisionFile] = useState<File | null>(null);
+  const [proposingRevision, setProposingRevision] = useState(false);
+  const [revisionError, setRevisionError] = useState<string | null>(null);
+
   const isTerminal = TERMINAL_SET.has(job.status);
 
   useEffect(() => {
@@ -217,6 +224,64 @@ export function WorkerJobExecution({
     }
   }
 
+  function validateSelectedImage(file: File): string | null {
+    const normalizedType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (
+      !(STORAGE_CONFIG.allowedMimeTypes as readonly string[]).includes(
+        normalizedType
+      )
+    ) {
+      return "Please choose a JPEG, PNG, or WebP photo.";
+    }
+    if (file.size <= 0 || file.size > STORAGE_CONFIG.uploadMaxBytes) {
+      return "Photo size must be greater than 0 bytes and at most 5 MiB.";
+    }
+    return null;
+  }
+
+  async function uploadPresignedPhoto(
+    purpose: "after_photo" | "revision_photo",
+    file: File
+  ): Promise<string> {
+    const normalizedType =
+      file.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
+
+    const presignRes = await fetch("/api/uploads/presign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        job_id: job.id,
+        purpose,
+        content_type: normalizedType,
+        size: file.size,
+      }),
+    });
+
+    const presignBody = (await presignRes.json()) as {
+      upload_url?: string;
+      object_key?: string;
+      error?: { message?: string };
+    };
+
+    if (!presignRes.ok || !presignBody.upload_url || !presignBody.object_key) {
+      throw new Error(
+        presignBody.error?.message ?? "Failed to authorize photo upload."
+      );
+    }
+
+    const putRes = await fetch(presignBody.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": normalizedType },
+      body: file,
+    });
+
+    if (!putRes.ok) {
+      throw new Error("Photo upload failed. Please retry.");
+    }
+
+    return presignBody.object_key;
+  }
+
   function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     setCompleteError(null);
     const file = e.target.files?.[0] ?? null;
@@ -225,25 +290,106 @@ export function WorkerJobExecution({
       return;
     }
 
-    const normalizedType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
-    if (
-      !(STORAGE_CONFIG.allowedMimeTypes as readonly string[]).includes(
-        normalizedType
-      )
-    ) {
-      setCompleteError("Please choose a JPEG, PNG, or WebP photo.");
-      setSelectedFile(null);
-      return;
-    }
-
-    if (file.size <= 0 || file.size > STORAGE_CONFIG.uploadMaxBytes) {
-      setCompleteError("Photo size must be greater than 0 bytes and at most 5 MiB.");
+    const err = validateSelectedImage(file);
+    if (err) {
+      setCompleteError(err);
       setSelectedFile(null);
       return;
     }
 
     setSelectedFile(file);
     setUploadedKey(null);
+  }
+
+  function handleRevisionFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    setRevisionError(null);
+    const file = e.target.files?.[0] ?? null;
+    if (!file) {
+      setRevisionFile(null);
+      return;
+    }
+
+    const err = validateSelectedImage(file);
+    if (err) {
+      setRevisionError(err);
+      setRevisionFile(null);
+      return;
+    }
+
+    setRevisionFile(file);
+  }
+
+  async function handleProposeRevision(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (proposingRevision) return;
+    setRevisionError(null);
+
+    const parsedAmount = Number(revisionAmount);
+    const cleanReason = revisionReason.trim();
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setRevisionError("Enter a valid positive total amount in rupees.");
+      return;
+    }
+    if (!cleanReason) {
+      setRevisionError("Describe the extra parts or work needed.");
+      return;
+    }
+
+    setProposingRevision(true);
+    try {
+      let photoPath: string | undefined;
+      if (revisionFile) {
+        photoPath = await uploadPresignedPhoto("revision_photo", revisionFile);
+      }
+
+      const res = await fetch(`/api/jobs/${job.id}/revisions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proposed_amount: parsedAmount,
+          reason: cleanReason,
+          ...(photoPath ? { photo_path: photoPath } : {}),
+        }),
+      });
+
+      const body = (await res.json()) as {
+        revision_id?: string;
+        error?: { message?: string };
+      };
+
+      if (!res.ok || !body.revision_id) {
+        setRevisionError(
+          body.error?.message ?? "Unable to submit price revision right now."
+        );
+        setProposingRevision(false);
+        return;
+      }
+
+      setJob((prev) => ({
+        ...prev,
+        status: "price_revision_pending",
+        price_revision: {
+          id: body.revision_id!,
+          proposed_amount: parsedAmount,
+          reason: cleanReason,
+          photo_path: photoPath ?? null,
+          status: "pending",
+          created_at: new Date().toISOString(),
+          responded_at: null,
+        },
+      }));
+      setRevisionAmount("");
+      setRevisionReason("");
+      setRevisionFile(null);
+      setProposingRevision(false);
+    } catch (err) {
+      setRevisionError(
+        err instanceof Error
+          ? err.message
+          : "Network error while submitting quote revision."
+      );
+      setProposingRevision(false);
+    }
   }
 
   async function handleCompleteJob(e: React.FormEvent<HTMLFormElement>) {
@@ -260,54 +406,14 @@ export function WorkerJobExecution({
 
       setCompleting(true);
       try {
-        const normalizedType =
-          selectedFile.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
-
-        // 1. Presign upload
-        const presignRes = await fetch("/api/uploads/presign", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            job_id: job.id,
-            purpose: "after_photo",
-            content_type: normalizedType,
-            size: selectedFile.size,
-          }),
-        });
-
-        const presignBody = (await presignRes.json()) as {
-          upload_url?: string;
-          object_key?: string;
-          error?: { message?: string };
-        };
-
-        if (!presignRes.ok || !presignBody.upload_url || !presignBody.object_key) {
-          setCompleteError(
-            presignBody.error?.message ?? "Failed to authorize photo upload."
-          );
-          setCompleting(false);
-          return;
-        }
-
-        // 2. Upload file directly to R2 via presigned PUT
-        const putRes = await fetch(presignBody.upload_url, {
-          method: "PUT",
-          headers: {
-            "Content-Type": normalizedType,
-          },
-          body: selectedFile,
-        });
-
-        if (!putRes.ok) {
-          setCompleteError("Photo upload failed. Please retry.");
-          setCompleting(false);
-          return;
-        }
-
-        keyToSave = presignBody.object_key;
+        keyToSave = await uploadPresignedPhoto("after_photo", selectedFile);
         setUploadedKey(keyToSave);
-      } catch {
-        setCompleteError("Network error while uploading completion photo.");
+      } catch (err) {
+        setCompleteError(
+          err instanceof Error
+            ? err.message
+            : "Network error while uploading completion photo."
+        );
         setCompleting(false);
         return;
       }
@@ -473,60 +579,184 @@ export function WorkerJobExecution({
         </section>
       ) : null}
 
-      {/* Stage 2: In Progress -> After Photo & Complete */}
+      {/* Stage 2: In Progress -> After Photo & Complete + Propose Revision */}
       {job.status === "in_progress" ? (
-        <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-          <div className="flex items-center gap-xs text-primary">
-            <CheckIcon aria-hidden="true" />
-            <h2 className="text-h2 font-semibold text-primary">
-              Complete Work & Upload Photo
+        <div className="flex flex-col gap-lg">
+          {job.final_price !== null && job.price_revision?.status === "approved" ? (
+            <section
+              data-testid="worker-revision-approved-banner"
+              className="rounded-lg bg-success-container text-on-success-container p-md border-[1px] border-success flex items-center gap-sm"
+            >
+              <CheckIcon aria-hidden="true" />
+              <p className="text-body-sm font-semibold">
+                Revised quote approved: new agreed total is {formatRupees(job.final_price)}. Complete work and upload the after-photo below.
+              </p>
+            </section>
+          ) : null}
+
+          <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <CheckIcon aria-hidden="true" />
+              <h2 className="text-h2 font-semibold text-primary">
+                Complete Work & Upload Photo
+              </h2>
+            </div>
+            <p className="text-body-sm text-secondary">
+              Upload a clear photo of the completed repair (JPEG, PNG, or WebP, max 5 MiB) to request customer payment.
+            </p>
+
+            <form onSubmit={(e) => void handleCompleteJob(e)} className="flex flex-col gap-md">
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="after-photo-input"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Completion photo (after work)
+                </label>
+                <input
+                  id="after-photo-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleFileSelected}
+                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                />
+              </div>
+
+              {selectedFile ? (
+                <p className="text-body-sm text-secondary">
+                  Selected: {selectedFile.name}
+                </p>
+              ) : null}
+
+              {completeError ? (
+                <p
+                  role="alert"
+                  className="text-body-sm text-on-danger-container bg-danger-container rounded-md p-sm flex items-center gap-xs"
+                >
+                  <AlertIcon aria-hidden="true" />
+                  <span>{completeError}</span>
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={completing}
+                className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
+              >
+                {completing ? "Uploading & completing..." : "Complete Job"}
+              </button>
+            </form>
+          </section>
+
+          <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
+            <div className="flex items-center gap-xs text-primary">
+              <AlertIcon aria-hidden="true" />
+              <h2 className="text-h2 font-semibold text-primary">
+                Propose Price Revision
+              </h2>
+            </div>
+            <p className="text-body-sm text-secondary">
+              Need extra parts or heavier work? Propose the new total price (not a delta) for customer approval.
+            </p>
+
+            <form
+              onSubmit={(e) => void handleProposeRevision(e)}
+              className="flex flex-col gap-md"
+            >
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="revision-amount-input"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Proposed new total (₹)
+                </label>
+                <input
+                  id="revision-amount-input"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  inputMode="decimal"
+                  value={revisionAmount}
+                  onChange={(e) => setRevisionAmount(e.target.value)}
+                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md tabular-nums"
+                />
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="revision-reason-input"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Reason for extra scope or parts
+                </label>
+                <input
+                  id="revision-reason-input"
+                  type="text"
+                  value={revisionReason}
+                  onChange={(e) => setRevisionReason(e.target.value)}
+                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                />
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="revision-photo-input"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Supporting photo (optional)
+                </label>
+                <input
+                  id="revision-photo-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleRevisionFileSelected}
+                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                />
+              </div>
+
+              {revisionError ? (
+                <p
+                  role="alert"
+                  className="text-body-sm text-on-danger-container bg-danger-container rounded-md p-sm flex items-center gap-xs"
+                >
+                  <AlertIcon aria-hidden="true" />
+                  <span>{revisionError}</span>
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={proposingRevision}
+                className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
+              >
+                {proposingRevision ? "Submitting quote..." : "Send Price Revision"}
+              </button>
+            </form>
+          </section>
+        </div>
+      ) : null}
+
+      {/* Stage 2B: Price Revision Pending -> Waiting for Customer */}
+      {job.status === "price_revision_pending" ? (
+        <section
+          data-testid="worker-revision-pending-card"
+          className="rounded-lg bg-warning-container text-on-warning-container p-md md:p-lg border-[1px] border-border flex flex-col gap-sm"
+        >
+          <div className="flex items-center gap-xs font-semibold">
+            <AlertIcon aria-hidden="true" />
+            <h2 className="text-h2 font-semibold">
+              Waiting for Customer Approval
             </h2>
           </div>
-          <p className="text-body-sm text-secondary">
-            Upload a clear photo of the completed repair (JPEG, PNG, or WebP, max 5 MiB) to request customer payment.
-          </p>
-
-          <form onSubmit={(e) => void handleCompleteJob(e)} className="flex flex-col gap-md">
-            <div className="flex flex-col gap-xs">
-              <label
-                htmlFor="after-photo-input"
-                className="text-label-lg font-semibold text-primary"
-              >
-                Completion photo (after work)
-              </label>
-              <input
-                id="after-photo-input"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleFileSelected}
-                className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-              />
-            </div>
-
-            {selectedFile ? (
-              <p className="text-body-sm text-secondary">
-                Selected: {selectedFile.name}
-              </p>
-            ) : null}
-
-            {completeError ? (
-              <p
-                role="alert"
-                className="text-body-sm text-on-danger-container bg-danger-container rounded-md p-sm flex items-center gap-xs"
-              >
-                <AlertIcon aria-hidden="true" />
-                <span>{completeError}</span>
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={completing}
-              className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
-            >
-              {completing ? "Uploading & completing..." : "Complete Job"}
-            </button>
-          </form>
+          {job.price_revision ? (
+            <p className="text-body-md tabular-nums">
+              Proposed total: {formatRupees(job.price_revision.proposed_amount)} — {job.price_revision.reason}
+            </p>
+          ) : (
+            <p className="text-body-sm">
+              Your revised quote has been sent to the customer.
+            </p>
+          )}
         </section>
       ) : null}
 
@@ -538,7 +768,9 @@ export function WorkerJobExecution({
             <h2 className="text-h2 font-semibold">Work Completed</h2>
           </div>
           <p className="text-body-sm">
-            Completion photo verified. Awaiting customer payment settlement.
+            {job.after_photo_path
+              ? `Completion photo verified. Agreed total: ${formatRupees(displayPrice)}. Awaiting customer payment settlement.`
+              : `Quote rejected — settled at flat visit fee (${formatRupees(displayPrice)}). Awaiting customer payment.`}
           </p>
         </section>
       ) : null}

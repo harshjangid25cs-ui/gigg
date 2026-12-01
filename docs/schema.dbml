@@ -360,6 +360,7 @@ Table price_revisions {
 
   indexes {
     (job_id, created_at)
+    job_id [note: 'Postgres: CREATE UNIQUE INDEX idx_price_revisions_one_pending_per_job ON price_revisions (job_id) WHERE status = pending']
   }
 }
 

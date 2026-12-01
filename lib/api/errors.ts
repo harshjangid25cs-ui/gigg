@@ -149,6 +149,14 @@ export function mapApiError(err: unknown): MappedApiError {
       };
     }
 
+    if (pgErr.code === "23505") {
+      return {
+        status: 409,
+        code: "conflict",
+        message: "Resource conflict: duplicate active record",
+      };
+    }
+
     if (pgErr.code === "P0001") {
       const msg = pgErr.message;
       if (/job not found|not_found/i.test(msg)) {

@@ -12,7 +12,7 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /jobs/{id}/claim` | W | none | 200 job (full) | 403 not eligible; 409 `already_taken` |
 | `POST /jobs/{id}/arrive` | W | `otp` | 200 `{status}` | 422 `wrong_otp` |
 | `POST /jobs/{id}/revisions` | W | `proposed_amount` (new total), `reason`, `photo_path?` | 201 `{revision_id}` | 409 transition not allowed |
-| `POST /revisions/{id}/respond` | C | `decision` approve or reject | 200 `{status, final_price}` | 409 already responded |
+| `POST /revisions/{id}/respond` | C | `decision` approve or reject | 200 `{status, revision_status, final_price}` | 409 already responded |
 | `POST /jobs/{id}/complete` | W | `after_photo_path` | 200 `{status}` | 422 photo required |
 | `POST /jobs/{id}/pay` | C | none | 201 `{payment_id, gateway_order}` | 409 already paid |
 | `POST /webhooks/{provider}` | provider | provider payload | 200 always after signature check and dedupe | 400 bad signature |

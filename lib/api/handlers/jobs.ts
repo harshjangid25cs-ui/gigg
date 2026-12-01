@@ -115,6 +115,7 @@ export type SafeJobRow = {
   lng: number;
   base_price: string;
   final_price: string | null;
+  visit_fee?: string;
   claim_seq: number;
   before_photo_path: string | null;
   after_photo_path: string | null;
@@ -129,7 +130,19 @@ export type SafeJobRow = {
   created_at: Date;
 };
 
+export type SafePriceRevisionDto = {
+  id: string;
+  proposed_amount: number;
+  reason: string;
+  photo_path: string | null;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  responded_at: string | null;
+};
+
 export type SafeJobDto = ReturnType<typeof formatSafeJobPayload> & {
+  visit_fee?: number;
+  price_revision?: SafePriceRevisionDto | null;
   arrival_otp?: string | null;
   worker?: {
     id: string;
@@ -211,6 +224,7 @@ export async function fetchSafeJobForActor(
       public.ST_X(j.location::geometry) AS lng,
       j.base_price,
       j.final_price,
+      s.visit_fee,
       j.claim_seq,
       j.before_photo_path,
       j.after_photo_path,
@@ -248,6 +262,39 @@ export async function fetchSafeJobForActor(
   }
 
   const base = formatSafeJobPayload(jobRow);
+
+  const latestRevisionRow = await trx
+    .selectFrom("price_revisions")
+    .select([
+      "id",
+      "proposed_amount",
+      "reason",
+      "photo_path",
+      "status",
+      "created_at",
+      "responded_at",
+    ])
+    .where("job_id", "=", jobId)
+    .orderBy("created_at", "desc")
+    .executeTakeFirst();
+
+  const price_revision: SafePriceRevisionDto | null = latestRevisionRow
+    ? {
+        id: latestRevisionRow.id,
+        proposed_amount: Number(latestRevisionRow.proposed_amount),
+        reason: latestRevisionRow.reason,
+        photo_path: latestRevisionRow.photo_path,
+        status: latestRevisionRow.status,
+        created_at:
+          latestRevisionRow.created_at instanceof Date
+            ? latestRevisionRow.created_at.toISOString()
+            : String(latestRevisionRow.created_at),
+        responded_at: toIsoOrNull(latestRevisionRow.responded_at),
+      }
+    : null;
+
+  const visit_fee =
+    jobRow.visit_fee !== undefined ? Number(jobRow.visit_fee) : undefined;
 
   if (actor.role === "customer") {
     let worker: SafeJobDto["worker"] = null;
@@ -293,6 +340,8 @@ export async function fetchSafeJobForActor(
 
     return {
       ...base,
+      ...(visit_fee !== undefined ? { visit_fee } : {}),
+      price_revision,
       arrival_otp,
       worker,
     };
@@ -306,6 +355,8 @@ export async function fetchSafeJobForActor(
 
   return {
     ...base,
+    ...(visit_fee !== undefined ? { visit_fee } : {}),
+    price_revision,
     customer: custProfile?.id
       ? {
           id: custProfile.id,
@@ -348,6 +399,7 @@ export async function fetchJobsListForActor(
       public.ST_X(j.location::geometry) AS lng,
       j.base_price,
       j.final_price,
+      s.visit_fee,
       j.claim_seq,
       j.before_photo_path,
       j.after_photo_path,
