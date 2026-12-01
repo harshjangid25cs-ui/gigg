@@ -105,6 +105,19 @@ export const ARRIVAL_OTP_CONFIG = {
   lockoutSeconds: 900,
 } as const;
 
+/**
+ * Shared money split and warranty tunables per docs/MONEY_FLOW.md & docs/DECISIONS.md (P-01, P-02).
+ */
+export const MONEY_CONFIG = {
+  workerShareBps: 8000,
+  warrantyHoldBps: 800,
+  platformFeeBps: 1200,
+  defaultSocietyCommissionBps: 200,
+  warrantyHours: 48,
+  bpsDenominator: 10_000,
+  maxTotalPaise: 9_999_999_999, // numeric(10,2) max ₹9,99,99,999.99
+} as const;
+
 export const TERMINAL_JOB_STATUSES = [
   "closed",
   "expired",

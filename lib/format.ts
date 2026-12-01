@@ -46,3 +46,16 @@ export function rupeesToPaise(amount: string | number): number {
 export function formatRupees(amount: string | number): string {
   return formatRupeesFromPaise(rupeesToPaise(amount));
 }
+
+/**
+ * Formats a non-negative integer paisa amount into exact 2-decimal rupee string (`numeric(10,2)`).
+ * Zero floating-point arithmetic.
+ */
+export function paiseToDecimalString(paise: number): string {
+  if (!Number.isInteger(paise) || paise < 0) {
+    throw new Error("paiseToDecimalString requires a non-negative integer");
+  }
+  const whole = Math.floor(paise / 100);
+  const rem = paise % 100;
+  return `${whole}.${String(rem).padStart(2, "0")}`;
+}
