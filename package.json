@@ -19,6 +19,8 @@
     "design:tokens": "node ./scripts/generate-tokens.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1182.0",
+    "@aws-sdk/s3-request-presigner": "^3.1182.0",
     "kysely": "^0.29.9",
     "next": "^16.4.6",
     "pg": "^8.23.1",

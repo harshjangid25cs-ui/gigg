@@ -1,0 +1,304 @@
+import crypto from "node:crypto";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import * as z from "zod";
+import { HttpApiError } from "@/lib/api/errors";
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  STORAGE_CONFIG,
+  UPLOAD_PURPOSES,
+  type AllowedImageMimeType,
+  type UploadPurpose,
+} from "@/lib/config";
+import { getStorageEnv, type StorageEnv } from "@/lib/env";
+
+/**
+ * Strict key format per Guardrail 2 & .agents/rules/storage.md:
+ * `jobs/{job_id}/{purpose}/{uuid}.{ext}` (lowercase UUIDs & jpg|png|webp only).
+ */
+export const CANONICAL_OBJECT_KEY_REGEX =
+  /^jobs\/([0-9a-f-]{36})\/([a-z_]+)\/([0-9a-f-]{36})\.(jpg|png|webp)$/;
+
+const uuidCheck = z.uuid();
+
+export type ParsedObjectKey = {
+  jobId: string;
+  purpose: UploadPurpose;
+  fileId: string;
+  ext: "jpg" | "png" | "webp";
+};
+
+export type HeadObjectResult = {
+  exists: boolean;
+  contentType?: string;
+  contentLength?: number;
+};
+
+export type StorageGateway = {
+  presignPut(params: {
+    objectKey: string;
+    contentType: AllowedImageMimeType;
+    expiresInSeconds?: number;
+  }): Promise<string>;
+  presignGet(params: {
+    objectKey: string;
+    expiresInSeconds?: number;
+  }): Promise<string>;
+  headObject(objectKey: string): Promise<HeadObjectResult>;
+  deleteObject(objectKey: string): Promise<void>;
+};
+
+export function buildR2Endpoint(accountId: string): string {
+  const trimmed = accountId.trim();
+  if (!/^[a-zA-Z0-9_-]+$/.test(trimmed)) {
+    throw new Error("Invalid R2_ACCOUNT_ID format");
+  }
+  return `https://${trimmed}.r2.cloudflarestorage.com`;
+}
+
+/**
+ * Configures AWS SDK v3 S3Client for Cloudflare R2:
+ * - region: "auto"
+ * - S3 API endpoint: https://<ACCOUNT_ID>.r2.cloudflarestorage.com (never custom domain)
+ * - Checksums set to WHEN_REQUIRED so SDK does not inject unsupported CRC32 headers into presigned URLs
+ */
+export function createR2Client(env: StorageEnv = getStorageEnv()): S3Client {
+  return new S3Client({
+    region: "auto",
+    endpoint: buildR2Endpoint(env.R2_ACCOUNT_ID),
+    credentials: {
+      accessKeyId: env.R2_ACCESS_KEY_ID,
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    },
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+  });
+}
+
+export function normalizeMimeType(rawContentType: string | undefined): string {
+  if (!rawContentType) return "";
+  return rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+export function isAllowedImageMimeType(
+  value: string
+): value is AllowedImageMimeType {
+  return (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(value);
+}
+
+export function isUploadPurpose(value: string): value is UploadPurpose {
+  return (UPLOAD_PURPOSES as readonly string[]).includes(value);
+}
+
+/**
+ * Parses and validates an opaque object key against the canonical schema.
+ * Rejects path traversal, arbitrary prefixes, uppercase/non-UUID segments, and invalid extensions.
+ */
+export function parseCanonicalObjectKey(key: string): ParsedObjectKey | null {
+  if (key.includes("..") || key.includes("\\")) {
+    return null;
+  }
+
+  const match = CANONICAL_OBJECT_KEY_REGEX.exec(key);
+  if (!match) {
+    return null;
+  }
+
+  const [, jobId, purpose, fileId, ext] = match;
+  if (!jobId || !purpose || !fileId || !ext) {
+    return null;
+  }
+  if (
+    !uuidCheck.safeParse(jobId).success ||
+    !uuidCheck.safeParse(fileId).success ||
+    !isUploadPurpose(purpose)
+  ) {
+    return null;
+  }
+
+  return {
+    jobId,
+    purpose,
+    fileId,
+    ext: ext as "jpg" | "png" | "webp",
+  };
+}
+
+/**
+ * Generates an opaque server-owned object key (`jobs/{job_id}/{purpose}/{uuid}.{ext}`).
+ * Client filenames or paths are never accepted.
+ */
+export function generateObjectKey(
+  jobId: string,
+  purpose: UploadPurpose,
+  contentType: AllowedImageMimeType
+): string {
+  const parsedJobId = uuidCheck.parse(jobId);
+  const ext = STORAGE_CONFIG.mimeToExt[contentType];
+  return `jobs/${parsedJobId}/${purpose}/${crypto.randomUUID()}.${ext}`;
+}
+
+export function createR2StorageGateway(
+  envSource?: Record<string, string | undefined>
+): StorageGateway {
+  let cachedEnv: StorageEnv | null = null;
+  let cachedClient: S3Client | null = null;
+
+  const ensureClient = () => {
+    if (!cachedEnv || !cachedClient) {
+      cachedEnv = getStorageEnv(envSource);
+      cachedClient = createR2Client(cachedEnv);
+    }
+    return { env: cachedEnv, client: cachedClient };
+  };
+
+  return {
+    async presignPut({
+      objectKey,
+      contentType,
+      expiresInSeconds = STORAGE_CONFIG.presignPutTtlSeconds,
+    }) {
+      const { env, client } = ensureClient();
+      const command = new PutObjectCommand({
+        Bucket: env.R2_BUCKET_NAME,
+        Key: objectKey,
+        ContentType: contentType,
+      });
+      return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+    },
+
+    async presignGet({
+      objectKey,
+      expiresInSeconds = STORAGE_CONFIG.presignGetTtlSeconds,
+    }) {
+      const { env, client } = ensureClient();
+      const command = new GetObjectCommand({
+        Bucket: env.R2_BUCKET_NAME,
+        Key: objectKey,
+      });
+      return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+    },
+
+    async headObject(objectKey) {
+      const { env, client } = ensureClient();
+      try {
+        const res = await client.send(
+          new HeadObjectCommand({
+            Bucket: env.R2_BUCKET_NAME,
+            Key: objectKey,
+          })
+        );
+        return {
+          exists: true,
+          contentType: res.ContentType,
+          contentLength: res.ContentLength,
+        };
+      } catch (err) {
+        if (typeof err === "object" && err !== null) {
+          const awsErr = err as {
+            name?: unknown;
+            $metadata?: { httpStatusCode?: unknown };
+          };
+          if (
+            awsErr.name === "NotFound" ||
+            awsErr.name === "NoSuchKey" ||
+            awsErr.$metadata?.httpStatusCode === 404
+          ) {
+            return { exists: false };
+          }
+        }
+        throw err;
+      }
+    },
+
+    async deleteObject(objectKey) {
+      const { env, client } = ensureClient();
+      await client.send(
+        new DeleteObjectCommand({
+          Bucket: env.R2_BUCKET_NAME,
+          Key: objectKey,
+        })
+      );
+    },
+  };
+}
+
+/**
+ * Verifies an uploaded R2 object via HEAD before saving its key to Postgres
+ * (per .agents/rules/storage.md line 9):
+ * 1. Canonical format + prefix matches `expectedJobId` (and optional `expectedPurpose`).
+ * 2. Object exists in R2.
+ * 3. Normalized `ContentType` is in `ALLOWED_IMAGE_MIME_TYPES`.
+ * 4. `ContentLength` > 0 and <= `STORAGE_CONFIG.uploadMaxBytes`.
+ * If the object exists in R2 but fails type or size checks, deletes the invalid object before throwing 422.
+ */
+export async function verifyUploadedObject(params: {
+  objectKey: string;
+  expectedJobId: string;
+  expectedPurpose?: UploadPurpose;
+  storage: StorageGateway;
+}): Promise<{
+  objectKey: string;
+  contentType: AllowedImageMimeType;
+  contentLength: number;
+}> {
+  const parsed = parseCanonicalObjectKey(params.objectKey);
+  if (
+    !parsed ||
+    parsed.jobId !== params.expectedJobId ||
+    (params.expectedPurpose && parsed.purpose !== params.expectedPurpose)
+  ) {
+    throw new HttpApiError(
+      422,
+      "rule_violation",
+      "Object key does not match expected job prefix"
+    );
+  }
+
+  const head = await params.storage.headObject(params.objectKey);
+  if (!head.exists) {
+    throw new HttpApiError(
+      422,
+      "rule_violation",
+      "Uploaded file was not found in storage"
+    );
+  }
+
+  const normalizedType = normalizeMimeType(head.contentType);
+  const contentLength = head.contentLength;
+
+  if (!isAllowedImageMimeType(normalizedType)) {
+    await params.storage.deleteObject(params.objectKey).catch(() => {});
+    throw new HttpApiError(
+      422,
+      "rule_violation",
+      "Uploaded file has a disallowed content type"
+    );
+  }
+
+  if (
+    typeof contentLength !== "number" ||
+    !Number.isFinite(contentLength) ||
+    contentLength <= 0 ||
+    contentLength > STORAGE_CONFIG.uploadMaxBytes
+  ) {
+    await params.storage.deleteObject(params.objectKey).catch(() => {});
+    throw new HttpApiError(
+      422,
+      "rule_violation",
+      "Uploaded file size exceeds maximum allowed bytes"
+    );
+  }
+
+  return {
+    objectKey: params.objectKey,
+    contentType: normalizedType,
+    contentLength,
+  };
+}

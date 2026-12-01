@@ -59,3 +59,40 @@ export const DISPATCH_CONFIG = {
   wave2: WaveConfig;
   wave3Plus: WaveConfig;
 };
+
+export const UPLOAD_PURPOSES = [
+  "before_photo",
+  "after_photo",
+  "revision_photo",
+  "claim_photo",
+  "dispute_evidence",
+  "message_attachment",
+] as const;
+
+export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
+
+export const ALLOWED_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
+
+export const MIME_TYPE_TO_EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const satisfies Record<AllowedImageMimeType, string>;
+
+/**
+ * Shared Cloudflare R2 storage tunables per docs/DECISIONS.md (P-21) & .agents/rules/storage.md.
+ */
+export const STORAGE_CONFIG = {
+  presignPutTtlSeconds: 300,
+  presignGetTtlSeconds: 300,
+  uploadMaxBytes: 5_242_880, // 5 MiB
+  allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES,
+  purposes: UPLOAD_PURPOSES,
+  mimeToExt: MIME_TYPE_TO_EXT,
+} as const;

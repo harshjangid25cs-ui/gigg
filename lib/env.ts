@@ -14,9 +14,17 @@ export const cronEnvSchema = z.object({
   CRON_SECRET: z.string().min(16),
 });
 
+export const storageEnvSchema = z.object({
+  R2_ACCOUNT_ID: z.string().min(1).regex(/^[a-zA-Z0-9_-]+$/),
+  R2_ACCESS_KEY_ID: z.string().min(1),
+  R2_SECRET_ACCESS_KEY: z.string().min(1),
+  R2_BUCKET_NAME: z.string().min(1),
+});
+
 export type Env = z.infer<typeof envSchema>;
 export type RuntimeEnv = z.infer<typeof runtimeEnvSchema>;
 export type CronEnv = z.infer<typeof cronEnvSchema>;
+export type StorageEnv = z.infer<typeof storageEnvSchema>;
 
 function parseSanitizedEnv<TSchema extends z.ZodType>(
   schema: TSchema,
@@ -59,4 +67,12 @@ export function getRuntimeEnv(envSource: Record<string, string | undefined> = pr
  */
 export function getCronEnv(envSource: Record<string, string | undefined> = process.env): CronEnv {
   return parseSanitizedEnv(cronEnvSchema, envSource);
+}
+
+/**
+ * Validates Cloudflare R2 object storage credentials and bucket configuration.
+ * Server-only; never included under NEXT_PUBLIC_.
+ */
+export function getStorageEnv(envSource: Record<string, string | undefined> = process.env): StorageEnv {
+  return parseSanitizedEnv(storageEnvSchema, envSource);
 }

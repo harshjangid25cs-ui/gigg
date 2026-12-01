@@ -56,7 +56,18 @@
 - Flow: client asks `POST /uploads/presign` -> server checks role, job, state -> returns a presigned PUT -> client uploads straight to R2 -> client sends the object key with the next action (for example `complete`) -> server HEADs the object and checks prefix, type, size -> saves the key.
 - Reading: client asks `POST /files/sign-read` with a key -> server finds the row that owns the key, checks the actor can read that row -> returns a presigned GET.
 - Rules are in `.agents/rules/storage.md`.
-- One-time bucket setup: private bucket; API token scoped to this bucket; CORS rule for the app origin allowing only PUT and GET (browser access to presigned URLs fails without CORS).
+- Server env vars (`getStorageEnv()`): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`. Endpoint is strictly `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` with `region: "auto"` and checksum calculation/validation set to `"WHEN_REQUIRED"`.
+- One-time bucket setup: private bucket; API token scoped to this bucket; apply strictly this CORS rule on the bucket (do not widen `AllowedOrigins` or `AllowedMethods`):
+  ```json
+  [
+    {
+      "AllowedOrigins": ["https://<APP_ORIGIN>"],
+      "AllowedMethods": ["PUT", "GET"],
+      "AllowedHeaders": ["Content-Type"],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+  ```
 
 ## Scheduled work (`POST /api/internal/tick`, every minute, bearer-secret protected, idempotent)
 - Every tick: `expire_stale()`, `advance_wave` for open jobs, no-show check.
