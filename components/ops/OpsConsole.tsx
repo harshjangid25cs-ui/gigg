@@ -3,13 +3,14 @@
 import React, { useState } from "react";
 import { formatRupees } from "@/lib/format";
 import { AlertIcon, CheckIcon, ShieldIcon } from "@/components/shell/Icons";
+import { WhatsAppLinkerPanel } from "@/components/ops/WhatsAppLinkerPanel";
 import type {
   OpsClaimDto,
   OpsDisputeDto,
   OpsIncidentDto,
 } from "@/lib/api/handlers/ops";
 
-type ActiveTab = "claims" | "disputes" | "incidents";
+type ActiveTab = "claims" | "disputes" | "incidents" | "whatsapp";
 
 export function OpsConsole({
   initialClaims,
@@ -527,6 +528,7 @@ export function OpsConsole({
             { id: "claims", label: `Warranty Claims (${claims.length})` },
             { id: "disputes", label: `Disputes (${disputes.length})` },
             { id: "incidents", label: `Incidents / SOS (${incidents.length})` },
+            { id: "whatsapp", label: "WhatsApp OTP Linker" },
           ] as const
         ).map((tab) => {
           const isSelected = activeTab === tab.id;
@@ -889,6 +891,8 @@ export function OpsConsole({
           </>
         )
       ) : null}
+
+      {activeTab === "whatsapp" ? <WhatsAppLinkerPanel /> : null}
     </div>
   );
 }

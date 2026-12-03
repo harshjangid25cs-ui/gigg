@@ -4,7 +4,7 @@
 - **Next.js app** (App Router): customer, worker, society admin, and ops screens, plus route handlers under `app/api`. This is the only thing that talks to the database and to R2.
 - **Neon Postgres + PostGIS**: all state. Business rules live in SQL functions so each is one atomic call.
 - **Cloudflare R2** (private bucket): photos and attachments. Browsers upload and download only through presigned URLs the server issues.
-- **Auth provider**: identity (not chosen, see DECISIONS O-03). The server verifies the session, then passes the actor to the database.
+- **Auth provider**: OTP over `OtpTransportProvider` (`WhatsAppWorkerOtpProvider` / offline test adapter per D-10), signing the `giggs_session` HMAC-SHA256 `HttpOnly` cookie and passing the verified actor to Postgres.
 - **Scheduler**: an external trigger calls `POST /api/internal/tick` every minute (see DECISIONS P-14). No in-database timers.
 - **External services** (providers not chosen yet, see DECISIONS): payment gateway and payouts, KYC, maps, push notifications.
 
@@ -19,6 +19,10 @@
 |---|---|---|
 | `app_user_id()` | any | Returns the actor id from the transaction setting, null if unset |
 | `app_role()` | any | Returns the actor role from the transaction setting, null if unset |
+| `issue_otp_challenge(phone, code_hash, ttl_seconds, cooldown_seconds, max_per_hour)` | server only | Enforces 30s resend cooldown and hourly cap with row lock; stores keyed HMAC-SHA256 digest in `otp_challenges` |
+| `clear_otp_cooldown_on_send_failure(phone, code_hash)` | server only | Rolls back cooldown/count when external OTP delivery fails so transient outages do not lock users out |
+| `verify_otp_challenge(phone, code_hash, max_attempts)` | server only | Locks `otp_challenges`, enforces expiry and 5-attempt lockout, consumes valid OTP, and resolves/creates `public.users` with authoritative DB `role` |
+| `complete_user_onboarding(full_name, role)` | customer, worker | Validates caller (`app_user_id()`), restricts initial onboarding to `'customer'` or `'worker'` once (`onboarded_at IS NULL`), and auto-creates pending `worker_profiles` for workers |
 | `is_society_admin(society_id)` | any (RLS) | `SECURITY DEFINER` predicate breaking `societies` <-> `society_members` <-> `flats` RLS recursion; checks if caller administers the given society |
 | `is_society_member(society_id, approved_only)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller has membership (`approved` only when flag is true) in the given society |
 | `is_flat_in_admin_society(flat_id)` | any (RLS) | `SECURITY DEFINER` predicate checking whether caller administers the society owning the given flat |

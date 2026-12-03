@@ -159,15 +159,17 @@ export function mapApiError(err: unknown): MappedApiError {
 
     if (pgErr.code === "P0001") {
       const msg = pgErr.message;
-      if (/(job|payment|society|flat|member|drive|skill|claim|dispute|incident|worker) not found|not_found/i.test(msg)) {
+      if (/(user|job|payment|society|flat|member|drive|skill|claim|dispute|incident|worker) not found|not_found/i.test(msg)) {
         return {
           status: 404,
           code: "not_found",
           message: /payment not found/i.test(msg)
             ? "Requested payment was not found"
-            : /(society|flat|member|drive|skill|claim|dispute|incident|worker) not found/i.test(msg)
-              ? "Requested resource was not found"
-              : "Requested job was not found",
+            : /user not found/i.test(msg)
+              ? "Requested user was not found"
+              : /(society|flat|member|drive|skill|claim|dispute|incident|worker) not found/i.test(msg)
+                ? "Requested resource was not found"
+                : "Requested job was not found",
         };
       }
       if (/^validation_failed/i.test(msg)) {
@@ -177,7 +179,7 @@ export function mapApiError(err: unknown): MappedApiError {
           message: msg,
         };
       }
-      if (/^(already_paid|already_rated|already_requested|already_decided|already_resolved|hold_already_released|claim_already_exists|warranty_window_expired|otp_locked|conflict:)/i.test(msg)) {
+      if (/^(already_paid|already_rated|already_requested|already_decided|already_resolved|already_onboarded|hold_already_released|claim_already_exists|warranty_window_expired|otp_locked|conflict:)/i.test(msg)) {
         return {
           status: 409,
           code: "conflict",
@@ -185,7 +187,9 @@ export function mapApiError(err: unknown): MappedApiError {
             ? "This job has already been paid"
             : /^already_rated/i.test(msg)
               ? "This job has already been rated"
-              : /^hold_already_released/i.test(msg)
+              : /^already_onboarded/i.test(msg)
+                ? "Onboarding is already completed"
+                : /^hold_already_released/i.test(msg)
               ? "Warranty hold has already been settled"
               : /^claim_already_exists/i.test(msg)
                 ? "A warranty claim already exists for this job"

@@ -99,7 +99,7 @@ test.describe("T08 Customer Booking Flow E2E (Live Postgres + Signed Cookie)", (
     context,
     page,
   }) => {
-    const UNBUILT_SHELL_PREFETCHES = /^http:\/\/127\.0\.0\.1:\d+\/(drives|messages|profile)\?_rsc=/;
+    const UNBUILT_SHELL_PREFETCHES = /^http:\/\/127\.0\.0\.1:\d+\/(drives|messages)\?_rsc=/;
     const consoleErrors: string[] = [];
     const failedHttpUrls: string[] = [];
     page.on("console", (msg) => {

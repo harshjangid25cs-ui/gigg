@@ -7,6 +7,12 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 
 | Method and path | Role | Request | Success | Errors |
 |---|---|---|---|---|
+| `POST /auth/send-otp` | public | `phone` | 200 `{ok, expires_in_seconds, resend_after_seconds}` | 400 invalid phone; 429 cooldown or hourly limit; 502 delivery failed |
+| `POST /auth/verify-otp` | public | `phone`, `otp` | 200 `{user: {id, full_name, role}, needs_onboarding}` + `Set-Cookie: giggs_session` | 400 invalid/expired/missing OTP; 429 `too_many_attempts` |
+| `POST /auth/onboarding` | C, W | `full_name`, `role` (`customer` \| `worker`) | 200 `{user: {id, full_name, role, onboarded_at}}` + refreshed `giggs_session` | 401; 403 privileged role rejected; 409 already onboarded |
+| `POST /auth/logout` | any | none | 200 `{ok: true}` + cleared `giggs_session` | none |
+| `GET /ops/whatsapp` | O | none | 200 `{state, workerOnline, status, phone, qrDataUrl, pairingCode}` | 401; 403 |
+| `POST /ops/whatsapp` | O | `{action: "link_qr" \| "link_pairing" \| "logout" \| "test_send", ...}` | 200 worker state/result | 400; 401; 403; 503 worker offline |
 | `POST /jobs` | C | `service_id`, `location {lat,lng}`, `service_address?`, `flat_id?`, `drive_id?`, `scheduled_for?`, `before_photo_path?` | 201 `{job_id, status, expires_at}` | 403 not approved member for drive; 409 drive not collecting; 422 service inactive |
 | `POST /jobs/{id}/cancel` | C, W | `reason` | 200 `{status}` | 409 transition not allowed |
 | `POST /jobs/{id}/claim` | W | none | 200 job (full) | 403 not eligible; 409 `already_taken` |

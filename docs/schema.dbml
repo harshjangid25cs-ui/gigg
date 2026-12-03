@@ -1,5 +1,12 @@
 // ==================== ENUMS ====================
 
+Enum app_role {
+  customer
+  worker
+  society_admin
+  super_admin
+}
+
 Enum kyc_status {
   pending
   verified
@@ -128,9 +135,22 @@ Enum incident_status {
 // ==================== USERS, AUTH & NOTIFICATIONS ====================
 
 Table users {
-  id uuid [pk, note: 'References auth provider user id (type pending O-03). Role comes from verified session.']
+  id uuid [pk, note: 'Giggs-owned UUID (D-05). Role is stored server-side and propagated via signed session.']
   full_name varchar [not null]
-  phone varchar [unique, not null]
+  phone varchar [unique, not null, note: 'Canonical E.164 +91XXXXXXXXXX']
+  role app_role [not null, default: 'customer']
+  onboarded_at timestamptz [note: 'NULL until user completes initial customer/worker onboarding']
+  created_at timestamptz [default: `now()`]
+}
+
+Table otp_challenges {
+  phone varchar [pk, note: 'CHECK (phone ~ ^\\+91[6-9][0-9]{9}$); RLS server-only']
+  code_hash text [not null, note: 'Keyed HMAC-SHA256 digest only; never plaintext OTP']
+  expires_at timestamptz [not null]
+  attempts int [not null, default: 0]
+  last_sent_at timestamptz
+  window_started_at timestamptz [not null, default: `now()`]
+  hourly_send_count int [not null, default: 0]
   created_at timestamptz [default: `now()`]
 }
 

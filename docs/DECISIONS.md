@@ -12,6 +12,7 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 - D-07 Dispatch treatment of unrated new workers (resolves O-08): Unrated verified workers (`rating_count = 0`) are eligible starting in Wave 2+ (`wave > 1 AND rating_count = 0`). Wave 1 requires rated workers meeting the Wave 1 minimum rating.
 - D-08 Payment gateway and payout provider (resolves O-01): **Razorpay** behind a provider-agnostic `PaymentGateway` adapter (`lib/payments/`) using signed webhooks and deterministic idempotency keys. When live Razorpay API credentials (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`) are unset in local/dev environments, order creation returns offline deterministic Razorpay-shaped orders; webhook verification always fails closed when `RAZORPAY_WEBHOOK_SECRET` is unset or invalid.
 - D-09 Unused warranty hold on rework below hold amount (resolves O-07): When `rework_cost < warranty_holds.amount`, the unused hold remainder stays retained by the Giggs platform (`platform_topup = 0`, zero secondary payout to the original worker). Only `rework_cost > warranty_holds.amount` records `platform_topup = rework_cost - warranty_holds.amount`.
+- D-10 WhatsApp OTP auth & signed session cookie (resolves O-03): Authentication uses a 6-digit phone OTP (`+91` Indian mobile numbers, 5-minute TTL, 30s resend cooldown with rollback on delivery failure, hourly rate cap, and 5-attempt lockout) backed by keyed HMAC-SHA256 digests in `public.otp_challenges` and an external `OtpTransportProvider` (`WhatsAppWorkerOtpProvider` over `WA_WORKER_URL` + `Bearer WA_WORKER_SECRET` with a 10s timeout, plus an offline/test adapter for local/CI runs). Verified logins resolve/create `public.users` (`uuid` per D-05), set authoritative DB-stored `role` (`public.app_role`) via server-side onboarding (`'customer'` or `'worker'` only), and issue the HMAC-SHA256 `HttpOnly` `giggs_session` cookie.
 
 ## Provisional defaults
 - P-01 Warranty window is 48 hours (some copy said 36; use 48).
@@ -40,7 +41,7 @@ Provisional defaults are binding until the owner changes them. Use them, and men
 
 ## Open (no default): stop and ask
 - O-02 KYC provider
-- O-03 Auth provider. Must support phone OTP and a server-set role; external auth subject mapping will link to `users.id` (`uuid`, see D-05).
+- O-03 (resolved: see D-10 above)
 - O-04 Maps provider
 - O-05 GST and tax treatment of the platform fee and gateway fee
 - O-06 Cancellation fee after a worker is assigned

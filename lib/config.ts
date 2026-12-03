@@ -105,6 +105,15 @@ export const ARRIVAL_OTP_CONFIG = {
   lockoutSeconds: 900,
 } as const;
 
+export const LOGIN_OTP_CONFIG = {
+  length: 6,
+  ttlSeconds: 300,
+  cooldownSeconds: 30,
+  maxAttempts: 5,
+  maxPerHour: 5,
+  sessionTtlSeconds: 30 * 86400,
+} as const;
+
 /**
  * Shared money split and warranty tunables per docs/MONEY_FLOW.md & docs/DECISIONS.md (P-01, P-02).
  */

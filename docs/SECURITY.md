@@ -5,6 +5,7 @@ Roles: `customer` (C), `worker` (W), `society_admin` (A), `super_admin` (O for o
 | Table | C | W | A | O |
 |---|---|---|---|---|
 | users | R own | R own | R own | R all |
+| otp_challenges | none (server only) | none (server only) | none (server only) | none (server only) |
 | public_profiles (view: id, full_name) | R counterparties on shared jobs | R counterparties on shared jobs | R members of own society | R all |
 | device_tokens | RIUD own | RIUD own | RIUD own | none |
 | payout_accounts | R own, safe columns via view; writes server | same | same | R last4 only |

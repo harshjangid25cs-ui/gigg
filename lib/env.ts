@@ -124,3 +124,43 @@ export function getRazorpayWebhookSecret(
   }
   return raw;
 }
+
+const whatsappWorkerEnvSchema = z.object({
+  url: z.url(),
+  secret: z.string().min(32),
+});
+
+export type WhatsappWorkerEnv = z.infer<typeof whatsappWorkerEnvSchema>;
+
+/**
+ * Fail-closed accessor for OTP HMAC key (`OTP_HMAC_SECRET`, minimum 32 chars).
+ * Returns null when unset or shorter than 32 characters; callers must reject requests.
+ */
+export function getOtpHmacSecret(
+  envSource: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = envSource.OTP_HMAC_SECRET;
+  if (typeof raw !== "string" || raw.length < 32) {
+    return null;
+  }
+  return raw;
+}
+
+/**
+ * Server-only accessor for the external WhatsApp OTP worker (`WA_WORKER_URL` + `WA_WORKER_SECRET`).
+ * Returns null when `WA_WORKER_URL` is unset so callers can report `{ state: "unconfigured" }`
+ * or select the offline/test OTP transport; fails closed if URL is set without a valid 32+ char secret.
+ */
+export function getWhatsappWorkerEnv(
+  envSource: Record<string, string | undefined> = process.env
+): WhatsappWorkerEnv | null {
+  const rawUrl = envSource.WA_WORKER_URL;
+  if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) {
+    return null;
+  }
+
+  return parseSanitizedEnv(whatsappWorkerEnvSchema, {
+    url: rawUrl.trim().replace(/\/+$/, ""),
+    secret: envSource.WA_WORKER_SECRET ?? "",
+  });
+}

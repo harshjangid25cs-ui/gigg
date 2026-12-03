@@ -6,6 +6,8 @@
 import type { GeographyPoint } from "../lib/db-types";
 import type { ColumnType } from "kysely";
 
+export type AppRole = "customer" | "society_admin" | "super_admin" | "worker";
+
 export type ClaimStatus = "approved" | "rejected" | "resolved" | "under_review";
 
 export type DisputeStatus = "dismissed" | "open" | "resolved" | "under_review";
@@ -181,6 +183,17 @@ export interface Jobs {
   worker_id: string | null;
 }
 
+export interface OtpChallenges {
+  attempts: Generated<number>;
+  code_hash: string;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  hourly_send_count: Generated<number>;
+  last_sent_at: Timestamp | null;
+  phone: string;
+  window_started_at: Generated<Timestamp>;
+}
+
 export interface Payments {
   attempt_number: Generated<number>;
   created_at: Generated<Timestamp>;
@@ -319,7 +332,9 @@ export interface Users {
   created_at: Generated<Timestamp>;
   full_name: string;
   id: Generated<string>;
+  onboarded_at: Timestamp | null;
   phone: string;
+  role: Generated<AppRole>;
 }
 
 export interface WarrantyClaims {
@@ -408,6 +423,7 @@ export interface DB {
   job_messages: JobMessages;
   job_offers: JobOffers;
   jobs: Jobs;
+  otp_challenges: OtpChallenges;
   payments: Payments;
   payout_accounts: PayoutAccounts;
   payouts: Payouts;
