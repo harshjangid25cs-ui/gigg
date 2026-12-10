@@ -15,13 +15,30 @@ export const cronEnvSchema = z.object({
   CRON_SECRET: z.string().min(16),
 });
 
-export const storageEnvSchema = z.object({
-  R2_ACCOUNT_ID: z.string().min(1).regex(/^[a-zA-Z0-9_-]+$/),
-  R2_ACCESS_KEY_ID: z.string().min(1),
-  R2_SECRET_ACCESS_KEY: z.string().min(1),
-  R2_BUCKET_NAME: z.string().min(1),
-  R2_ENDPOINT_OVERRIDE: z.string().min(1).optional(),
-});
+export const storageEnvSchema = z
+  .object({
+    R2_ACCOUNT_ID: z
+      .string()
+      .min(1)
+      .regex(/^[a-zA-Z0-9_-]+$/)
+      .optional(),
+    R2_ACCESS_KEY_ID: z.string().min(1),
+    R2_SECRET_ACCESS_KEY: z.string().min(1),
+    R2_BUCKET_NAME: z.string().min(1),
+    R2_ENDPOINT: z.string().trim().min(1).optional(),
+    R2_REGION: z.string().trim().min(1).optional(),
+    R2_ENDPOINT_OVERRIDE: z.string().min(1).optional(),
+  })
+  .refine(
+    (val) =>
+      Boolean(
+        val.R2_ACCOUNT_ID || val.R2_ENDPOINT || val.R2_ENDPOINT_OVERRIDE
+      ),
+    {
+      message: "Either R2_ACCOUNT_ID or R2_ENDPOINT is required",
+      path: ["R2_ACCOUNT_ID"],
+    }
+  );
 
 export const paymentEnvSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().min(1),
@@ -80,11 +97,24 @@ export function getCronEnv(envSource: Record<string, string | undefined> = proce
 }
 
 /**
- * Validates Cloudflare R2 object storage credentials and bucket configuration.
+ * Validates Cloudflare R2 / S3-compatible object storage credentials and bucket configuration.
  * Server-only; never included under NEXT_PUBLIC_.
  */
 export function getStorageEnv(envSource: Record<string, string | undefined> = process.env): StorageEnv {
   return parseSanitizedEnv(storageEnvSchema, envSource);
+}
+
+/**
+ * Returns configured S3/R2 region, defaulting to `"auto"` for Cloudflare R2 compatibility.
+ */
+export function getR2Region(
+  envSource: Record<string, string | undefined> = process.env
+): string {
+  const raw = envSource.R2_REGION;
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    return raw.trim();
+  }
+  return "auto";
 }
 
 /**

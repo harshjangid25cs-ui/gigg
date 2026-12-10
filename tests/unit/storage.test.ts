@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { STORAGE_CONFIG } from "@/lib/config";
-import { getRuntimeEnv, getStorageEnv } from "@/lib/env";
+import { getR2Region, getRuntimeEnv, getStorageEnv } from "@/lib/env";
 import {
   buildR2Endpoint,
   createR2Client,
@@ -90,6 +90,22 @@ describe("T07 R2 Storage Unit Tests", () => {
     expect(await client.config.responseChecksumValidation()).toBe(
       "WHEN_REQUIRED"
     );
+
+    expect(getR2Region({})).toBe("auto");
+    expect(getR2Region({ R2_REGION: "us-west-004" })).toBe("us-west-004");
+
+    const b2Env = getStorageEnv({
+      R2_ENDPOINT: "https://s3.us-west-004.backblazeb2.com",
+      R2_REGION: "us-west-004",
+      R2_ACCESS_KEY_ID: "b2_key_id",
+      R2_SECRET_ACCESS_KEY: "b2_app_key",
+      R2_BUCKET_NAME: "giggs-b2-private",
+    });
+    const b2Client = createR2Client(b2Env);
+    expect(b2Client.config.forcePathStyle).toBe(true);
+    expect(await b2Client.config.region()).toBe("us-west-004");
+    const b2Resolved = await b2Client.config.endpoint?.();
+    expect(b2Resolved?.hostname).toBe("s3.us-west-004.backblazeb2.com");
   });
 
   it("passes ContentType in PutObjectCommand and 300s expiry to getSignedUrl", async () => {

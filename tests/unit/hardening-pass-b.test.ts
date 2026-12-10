@@ -75,6 +75,20 @@ describe("Hardening Pass B Unit Guards", () => {
     const fallbackOrigins = resolveR2CspOrigins({});
     expect(fallbackOrigins).toContain("https://*.r2.cloudflarestorage.com");
 
+    const b2Origins = resolveR2CspOrigins({
+      R2_ENDPOINT: "https://s3.us-west-004.backblazeb2.com/bucket",
+    });
+    expect(b2Origins).toEqual(["https://s3.us-west-004.backblazeb2.com"]);
+
+    const cspB2 = buildDocumentCsp({
+      nonce: "abc123nonce",
+      isDev: false,
+      isHttps: true,
+      envSource: { R2_ENDPOINT: "https://s3.us-west-004.backblazeb2.com" },
+    });
+    expect(cspB2).toContain("img-src 'self' data: blob: https://s3.us-west-004.backblazeb2.com");
+    expect(cspB2).toContain("connect-src 'self' https://s3.us-west-004.backblazeb2.com");
+
     const cspNoRazorpay = buildDocumentCsp({
       nonce: "abc123nonce",
       isDev: false,

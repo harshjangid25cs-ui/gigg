@@ -16,7 +16,7 @@ import {
   type AllowedImageMimeType,
   type UploadPurpose,
 } from "@/lib/config";
-import { getStorageEnv, type StorageEnv } from "@/lib/env";
+import { getR2Region, getStorageEnv, type StorageEnv } from "@/lib/env";
 
 /**
  * Strict key format per Guardrail 2 & .agents/rules/storage.md:
@@ -134,22 +134,50 @@ export function assertLoopbackR2Endpoint(rawUrl: string): string {
   return `${parsed.protocol}//${host}:${parsed.port}`;
 }
 
+export function normalizeS3Endpoint(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("Invalid R2_ENDPOINT URL");
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const isLoopback = host === "127.0.0.1" || host === "localhost";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) {
+    throw new Error(
+      `Refusing R2_ENDPOINT with non-https protocol '${parsed.protocol}'`
+    );
+  }
+
+  return parsed.origin;
+}
+
 /**
- * Configures AWS SDK v3 S3Client for Cloudflare R2:
- * - region: "auto"
- * - S3 API endpoint: https://<ACCOUNT_ID>.r2.cloudflarestorage.com (never custom domain),
- *   or loopback-validated R2_ENDPOINT_OVERRIDE (with forcePathStyle: true for local E2E HTTP stub)
+ * Configures AWS SDK v3 S3Client for Cloudflare R2, Backblaze B2, or S3-compatible endpoints:
+ * - region: `getR2Region(env)` (defaults to `"auto"`)
+ * - endpoint: loopback-validated `R2_ENDPOINT_OVERRIDE`, normalized `R2_ENDPOINT`, or `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`
+ * - forcePathStyle: `true` whenever `R2_ENDPOINT` or `R2_ENDPOINT_OVERRIDE` is configured so presigned PUT/GET/HEAD URLs stay on the exact endpoint origin
  * - Checksums set to WHEN_REQUIRED so SDK does not inject unsupported CRC32 headers into presigned URLs
  */
 export function createR2Client(env: StorageEnv = getStorageEnv()): S3Client {
   const overrideEndpoint = env.R2_ENDPOINT_OVERRIDE
     ? assertLoopbackR2Endpoint(env.R2_ENDPOINT_OVERRIDE)
     : null;
+  const customEndpoint =
+    !overrideEndpoint && env.R2_ENDPOINT
+      ? normalizeS3Endpoint(env.R2_ENDPOINT)
+      : null;
+
+  const endpoint =
+    overrideEndpoint ??
+    customEndpoint ??
+    buildR2Endpoint(env.R2_ACCOUNT_ID ?? "");
 
   return new S3Client({
-    region: "auto",
-    endpoint: overrideEndpoint ?? buildR2Endpoint(env.R2_ACCOUNT_ID),
-    ...(overrideEndpoint ? { forcePathStyle: true } : {}),
+    region: getR2Region(env),
+    endpoint,
+    ...(overrideEndpoint || customEndpoint ? { forcePathStyle: true } : {}),
     credentials: {
       accessKeyId: env.R2_ACCESS_KEY_ID,
       secretAccessKey: env.R2_SECRET_ACCESS_KEY,

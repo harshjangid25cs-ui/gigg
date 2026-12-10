@@ -105,7 +105,9 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
         let storage: StorageGateway | null = deps.storage ?? null;
         if (
           !storage &&
-          envSource.R2_ACCOUNT_ID &&
+          (envSource.R2_ENDPOINT ||
+            envSource.R2_ENDPOINT_OVERRIDE ||
+            envSource.R2_ACCOUNT_ID) &&
           envSource.R2_ACCESS_KEY_ID &&
           envSource.R2_SECRET_ACCESS_KEY &&
           envSource.R2_BUCKET_NAME

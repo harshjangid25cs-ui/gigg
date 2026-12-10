@@ -15,6 +15,18 @@ export function resolveR2CspOrigins(
     }
   }
 
+  const endpoint = envSource.R2_ENDPOINT?.trim();
+  if (endpoint) {
+    try {
+      const parsed = new URL(endpoint);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore invalid endpoint URL when constructing CSP allowlist
+    }
+  }
+
   const accountId = envSource.R2_ACCOUNT_ID?.trim();
   if (accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
     origins.add(`https://${accountId}.r2.cloudflarestorage.com`);
