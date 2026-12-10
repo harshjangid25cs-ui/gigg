@@ -15,11 +15,44 @@ type PayInitResponse = {
   gateway_order: {
     id: string;
     amount: number;
+    currency?: string;
     mode: "offline" | "live";
   } | null;
+  checkout_key_id: string | null;
   direct_upi: DirectUpiCheckoutInfo | null;
   error?: { message?: string };
 };
+
+type RazorpayInstance = {
+  open: () => void;
+};
+
+type RazorpayWindow = Window & {
+  Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+};
+
+async function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if ((window as RazorpayWindow).Razorpay) return true;
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean((window as RazorpayWindow).Razorpay)), { once: true });
+      existing.addEventListener("error", () => resolve(false), { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(Boolean((window as RazorpayWindow).Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export function JobPaymentPanel({
   job,
@@ -42,6 +75,7 @@ export function JobPaymentPanel({
   const [utrNumber, setUtrNumber] = useState("");
   const [payerVpa, setPayerVpa] = useState("");
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [openingCheckout, setOpeningCheckout] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -55,12 +89,57 @@ export function JobPaymentPanel({
     }
   }, [baseAmountRupees, publicSettings.upi_adjustment_bps]);
 
+  const razorpayEnabled = Boolean(
+    publicSettings.razorpay_checkout_enabled || initData?.checkout_key_id
+  );
+
   const effectiveTab =
     publicSettings.active_payment_gateway === "razorpay"
       ? "razorpay"
-      : publicSettings.active_payment_gateway === "direct_upi_utr"
+      : publicSettings.active_payment_gateway === "direct_upi_utr" || !razorpayEnabled
         ? "direct_upi_utr"
         : selectedTab;
+
+  async function handleOpenRazorpayCheckout() {
+    if (openingCheckout || !initData?.gateway_order || !initData.checkout_key_id) {
+      return;
+    }
+    setOpeningCheckout(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      const loaded = await loadRazorpayCheckoutScript();
+      const RazorpayCtor = (window as RazorpayWindow).Razorpay;
+      if (!loaded || !RazorpayCtor) {
+        setErrorMsg("Unable to load Razorpay Checkout. Check your network or use Direct UPI QR.");
+        return;
+      }
+
+      const rzp = new RazorpayCtor({
+        key: initData.checkout_key_id,
+        amount: initData.gateway_order.amount,
+        currency: initData.gateway_order.currency ?? "INR",
+        name: publicSettings.app_name,
+        description: `Giggs Job ${job.box_code}`,
+        order_id: initData.gateway_order.id,
+        handler: () => {
+          setSuccessMsg("Payment submitted. Confirming webhook settlement...");
+          void refreshJob();
+        },
+        modal: {
+          ondismiss: () => {
+            setErrorMsg("Payment modal closed before completion. Click Pay Now to retry.");
+          },
+        },
+      });
+      rzp.open();
+    } catch {
+      setErrorMsg("Could not launch Razorpay Checkout.");
+    } finally {
+      setOpeningCheckout(false);
+    }
+  }
 
   async function refreshJob() {
     const res = await fetch(`/api/jobs/${job.id}`, {
@@ -281,8 +360,8 @@ export function JobPaymentPanel({
         </div>
       ) : null}
 
-      {/* Gateway tabs when both Direct UPI and Razorpay are enabled */}
-      {publicSettings.active_payment_gateway === "auto" ? (
+      {/* Gateway tabs when both Direct UPI and Razorpay Checkout are enabled */}
+      {publicSettings.active_payment_gateway === "auto" && razorpayEnabled ? (
         <div className="flex flex-wrap gap-sm">
           <button
             type="button"
@@ -304,7 +383,7 @@ export function JobPaymentPanel({
                 : "bg-surface text-primary border-border hover:bg-subtle"
             }`}
           >
-            Razorpay Order
+            Pay Online (Razorpay)
           </button>
         </div>
       ) : null}
@@ -462,7 +541,14 @@ export function JobPaymentPanel({
         </div>
       ) : (
         <div className="flex flex-col gap-sm">
-          {!initData?.gateway_order ? (
+          {!razorpayEnabled ? (
+            <div
+              data-testid="razorpay-unavailable-banner"
+              className="rounded-md bg-warning-container text-on-warning-container border border-warning p-md text-body-sm font-semibold"
+            >
+              Online Razorpay checkout is disabled until live checkout keys are configured. Ask Company Admin to enable Direct UPI QR or configure Razorpay keys.
+            </div>
+          ) : !initData?.gateway_order ? (
             <button
               type="button"
               disabled={loadingInit}
@@ -470,21 +556,31 @@ export function JobPaymentPanel({
               className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-primary text-on-primary text-label-lg font-semibold hover:bg-tertiary-container w-full sm:w-auto"
             >
               {loadingInit
-                ? "Creating Razorpay Order..."
-                : "Create Razorpay Order"}
+                ? "Initializing Checkout..."
+                : "Continue to Razorpay Checkout"}
             </button>
           ) : (
-            <div className="rounded-md bg-subtle border border-border p-md flex flex-col gap-xs">
-              <span className="text-label-sm font-semibold text-secondary">
-                RAZORPAY ORDER READY ({initData.gateway_order.mode})
-              </span>
-              <span className="text-body-md font-semibold text-primary tabular-nums">
-                Order ID: {initData.gateway_order.id} ·{" "}
-                {formatRupeesFromPaise(initData.gateway_order.amount)}
-              </span>
-              <span className="text-body-sm text-secondary">
-                Payment awaits Razorpay webhook confirmation.
-              </span>
+            <div className="rounded-md bg-subtle border border-border p-md flex flex-col gap-sm">
+              <div className="flex flex-col gap-xs">
+                <span className="text-label-sm font-semibold text-secondary">
+                  RAZORPAY CHECKOUT READY
+                </span>
+                <span className="text-body-md font-semibold text-primary tabular-nums">
+                  Order ID: {initData.gateway_order.id} ·{" "}
+                  {formatRupeesFromPaise(initData.gateway_order.amount)}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="razorpay-checkout-launch-btn"
+                disabled={openingCheckout}
+                onClick={() => void handleOpenRazorpayCheckout()}
+                className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-primary text-on-primary text-label-lg font-semibold hover:bg-tertiary-container w-full sm:w-auto"
+              >
+                {openingCheckout
+                  ? "Opening Razorpay..."
+                  : `Pay ${formatRupeesFromPaise(initData.gateway_order.amount)} with Razorpay`}
+              </button>
             </div>
           )}
         </div>

@@ -65,7 +65,6 @@ export function WhatsAppLinkerPanel() {
         state: {
           state: raw.state ?? "offline",
           workerOnline: Boolean(raw.workerOnline),
-          workerUrl: raw.workerUrl ?? null,
           status: raw.status ?? "OFFLINE",
           phone: raw.phone ?? null,
           qrDataUrl: raw.qrDataUrl ?? null,
@@ -174,15 +173,14 @@ export function WhatsAppLinkerPanel() {
         return;
       }
       setPairingCode(null);
-      setState((prev) => ({
+      setState({
         state: "online",
         workerOnline: true,
-        workerUrl: prev?.workerUrl ?? null,
         status: "QR_READY",
         phone: null,
         qrDataUrl: data.qrDataUrl ?? null,
         pairingCode: null,
-      }));
+      });
       setSuccessMsg(
         "WhatsApp QR code ready. Scan from Linked Devices on your sender phone."
       );
@@ -224,15 +222,14 @@ export function WhatsAppLinkerPanel() {
         return;
       }
       setPairingCode(data.code ?? null);
-      setState((prev) => ({
+      setState({
         state: "online",
         workerOnline: true,
-        workerUrl: prev?.workerUrl ?? null,
         status: "PAIRING_CODE_READY",
         phone: null,
         qrDataUrl: null,
         pairingCode: data.code ?? null,
-      }));
+      });
       setSuccessMsg(
         "8-digit pairing code generated. Enter it under WhatsApp > Linked Devices on the new sender phone."
       );
@@ -380,7 +377,7 @@ export function WhatsAppLinkerPanel() {
         <div className="rounded-md bg-subtle p-md border border-border flex flex-wrap items-center justify-between gap-sm">
           <div className="flex flex-col gap-xs">
             <span className="text-body-sm text-secondary">
-              Active Sender Number {state.workerUrl ? `· ${state.workerUrl}` : ""}
+              Active Sender Number
             </span>
             <span className="text-body-md font-semibold text-primary tabular-nums">
               {state.phone ? maskIndianPhone(state.phone) : "No phone linked"}
@@ -411,7 +408,7 @@ export function WhatsAppLinkerPanel() {
         <div className="rounded-md bg-warning-container text-on-warning-container p-md border border-warning text-body-sm flex flex-wrap items-center justify-between gap-sm">
           <div className="flex flex-col gap-xs">
             <span className="font-semibold">
-              WhatsApp worker is offline ({state.workerUrl ?? "unreachable"})
+              WhatsApp worker is offline or unreachable
             </span>
             <span>
               Start the standalone sender daemon with npm run worker (or npm run worker:boot for Postgres session persistence).

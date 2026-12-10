@@ -18,10 +18,16 @@ import {
   HttpApiError,
 } from "@/lib/api/errors";
 import {
+  createPgRateLimiter,
+  enforceRateLimit,
+  type RateLimiter,
+} from "@/lib/api/rate-limit";
+import {
   jobIdParamSchema,
   parseParams,
   parseStrictJsonBody,
 } from "@/lib/api/validation";
+import { getRazorpayCheckoutKeyId } from "@/lib/env";
 import { paiseToDecimalString, rupeesToPaise } from "@/lib/format";
 import type { PaymentGateway } from "@/lib/payments/gateway";
 import { defaultPaymentGateway } from "@/lib/payments/razorpay";
@@ -40,6 +46,7 @@ export type PaymentHandlerDeps = {
   dbClient?: DbClient;
   gateway?: PaymentGateway;
   envSource?: Record<string, string | undefined>;
+  rateLimiter?: RateLimiter;
 };
 
 export type RouteContextWithId = {
@@ -209,6 +216,7 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
       ]);
 
       const amountPaise = rupeesToPaise(attempt.total_amount);
+      const checkoutKeyId = getRazorpayCheckoutKeyId(deps.envSource);
       const directUpi = await buildDirectUpiCheckoutInfo({
         attemptId: attempt.id,
         jobId: attempt.job_id,
@@ -222,6 +230,7 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
             payment_id: attempt.id,
             gateway_mode: settings.active_payment_gateway,
             gateway_order: null,
+            checkout_key_id: null,
             direct_upi: directUpi,
           },
           {
@@ -248,6 +257,7 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
             payment_id: attempt.id,
             gateway_mode: settings.active_payment_gateway,
             gateway_order: existingOrder,
+            checkout_key_id: checkoutKeyId,
             direct_upi: directUpi,
           },
           {
@@ -311,6 +321,7 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
           payment_id: persisted.id,
           gateway_mode: settings.active_payment_gateway,
           gateway_order: finalOrder,
+          checkout_key_id: checkoutKeyId,
           direct_upi: directUpi,
         },
         {
@@ -375,6 +386,16 @@ export function createPayUpiHandler(deps: PaymentHandlerDeps = {}) {
       }
 
       const body = await parseStrictJsonBody(submitDirectUpiBodySchema, request);
+
+      const limiter =
+        deps.rateLimiter ?? createPgRateLimiter(deps.dbClient, deps.envSource);
+      await enforceRateLimit(limiter, [
+        {
+          bucket: `pay-upi:user:${actor.userId}`,
+          limit: 20,
+          windowSeconds: 600,
+        },
+      ]);
 
       const submitted = await withActor(
         actor,

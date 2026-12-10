@@ -8,6 +8,11 @@ import {
 import { STORAGE_CONFIG, type UploadPurpose } from "@/lib/config";
 import { withActor, type DbClient } from "@/lib/db";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
+import {
+  createPgRateLimiter,
+  enforceRateLimit,
+  type RateLimiter,
+} from "@/lib/api/rate-limit";
 import { parseStrictJsonBody } from "@/lib/api/validation";
 import {
   createR2StorageGateway,
@@ -23,6 +28,7 @@ export type UploadHandlerDeps = {
   verifier?: AuthSessionVerifier;
   dbClient?: DbClient;
   storage?: StorageGateway;
+  rateLimiter?: RateLimiter;
 };
 
 const presignRequestSchema = z.strictObject({
@@ -187,6 +193,15 @@ export function createPresignUploadHandler(deps: UploadHandlerDeps = {}) {
           `File size exceeds maximum limit of ${STORAGE_CONFIG.uploadMaxBytes} bytes`
         );
       }
+
+      const limiter = deps.rateLimiter ?? createPgRateLimiter(deps.dbClient);
+      await enforceRateLimit(limiter, [
+        {
+          bucket: `uploads-presign:user:${actor.userId}`,
+          limit: 60,
+          windowSeconds: 300,
+        },
+      ]);
 
       const role = actor.role;
       const purpose = body.purpose;

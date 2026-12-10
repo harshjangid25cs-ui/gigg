@@ -8,11 +8,14 @@ import {
 } from "@/lib/auth";
 import { normalizeIndianPhone } from "@/lib/auth/otp";
 import { getWhatsappWorkerEnv } from "@/lib/env";
+import type { DbClient } from "@/lib/db";
+import { verifyLiveSuperAdminRole } from "@/lib/api/admin-auth";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
 import { parseStrictJsonBody } from "@/lib/api/validation";
 
 export type OpsWhatsappHandlerDeps = {
   verifier?: AuthSessionVerifier;
+  dbClient?: DbClient;
   envSource?: Record<string, string | undefined>;
 };
 
@@ -41,7 +44,6 @@ const opsWhatsappPostSchema = z.discriminatedUnion("action", [
 export type OpsWhatsappStateDto = {
   state: "unconfigured" | "online" | "offline" | "auth_error";
   workerOnline: boolean;
-  workerUrl?: string | null;
   status: string;
   phone: string | null;
   qrDataUrl: string | null;
@@ -98,6 +100,7 @@ export function createGetOpsWhatsappHandler(deps: OpsWhatsappHandlerDeps = {}) {
       const envSource = deps.envSource ?? process.env;
       const actor = await resolveServerActor(verifier, request);
       assertSuperAdmin(actor);
+      await verifyLiveSuperAdminRole(actor, deps.dbClient, envSource);
 
       let workerEnv;
       try {
@@ -139,7 +142,6 @@ export function createGetOpsWhatsappHandler(deps: OpsWhatsappHandlerDeps = {}) {
           const payload: OpsWhatsappStateDto = {
             state: "auth_error",
             workerOnline: true,
-            workerUrl: workerEnv.url,
             status: "AUTH_ERROR",
             phone: null,
             qrDataUrl: null,
@@ -160,7 +162,6 @@ export function createGetOpsWhatsappHandler(deps: OpsWhatsappHandlerDeps = {}) {
         const payload: OpsWhatsappStateDto = {
           state: "online",
           workerOnline: true,
-          workerUrl: workerEnv.url,
           ...sanitized,
         };
         return NextResponse.json(payload, {
@@ -171,7 +172,6 @@ export function createGetOpsWhatsappHandler(deps: OpsWhatsappHandlerDeps = {}) {
         const payload: OpsWhatsappStateDto = {
           state: "offline",
           workerOnline: false,
-          workerUrl: workerEnv.url,
           status: "OFFLINE",
           phone: null,
           qrDataUrl: null,
@@ -203,6 +203,7 @@ export function createPostOpsWhatsappHandler(deps: OpsWhatsappHandlerDeps = {}) 
       assertSuperAdmin(actor);
 
       const body = await parseStrictJsonBody(opsWhatsappPostSchema, request);
+      await verifyLiveSuperAdminRole(actor, deps.dbClient, envSource);
 
       let workerEnv;
       try {

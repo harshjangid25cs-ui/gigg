@@ -595,7 +595,16 @@ Table platform_settings {
 }
 
 Table wa_session_files {
-  filename text [pk, note: 'Server-only WhatsApp worker session file path (POSIX relative); zero giggs_app access']
+  filename text [pk, note: 'Server-only WhatsApp worker session file path (POSIX relative); zero giggs_app access; read/write granted strictly to giggs_wa_session']
   content text [not null, note: 'Base64-encoded session file payload']
   updated_at timestamptz [not null, default: `now()`]
 }
+
+Table rate_limit_buckets {
+  bucket text [pk, note: 'Server-only Postgres fixed-window rate limit key; accessed strictly via check_rate_limit()']
+  window_started_at timestamptz [not null, default: `now()`]
+  hit_count int [not null, default: 1, note: 'CHECK (hit_count >= 1)']
+}
+
+// Note: public.worker_job_payments is a security_barrier view exposing amounts/method/status columns
+// strictly to the assigned/rework worker (excluding payer_vpa, utr_number, upi_rejection_reason, gateway_txn_id).

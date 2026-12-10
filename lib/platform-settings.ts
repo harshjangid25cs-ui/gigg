@@ -1,5 +1,6 @@
 import { sql, type Transaction } from "kysely";
 import { withSystem, type DbClient } from "@/lib/db";
+import { getRazorpayCheckoutKeyId } from "@/lib/env";
 import { HttpApiError } from "@/lib/api/errors";
 import type { DB } from "@/types/database";
 import {
@@ -105,6 +106,7 @@ export async function getPublicPlatformSettings(
         merchant_upi_vpa: row.merchant_upi_vpa || DEFAULT_PUBLIC_PLATFORM_SETTINGS.merchant_upi_vpa,
         merchant_payee_name:
           row.merchant_payee_name || DEFAULT_PUBLIC_PLATFORM_SETTINGS.merchant_payee_name,
+        razorpay_checkout_enabled: Boolean(getRazorpayCheckoutKeyId()),
       };
     }, dbClient);
   } catch (err) {

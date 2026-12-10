@@ -147,6 +147,43 @@ export function getOtpHmacSecret(
 }
 
 /**
+ * Decoupled 32+ char HMAC secret for deterministic 4-digit customer/worker arrival OTP derivation.
+ * Strictly requires `ARRIVAL_OTP_SECRET` in dev and production (fail-closed); falls back to
+ * `SESSION_SIGNING_SECRET` only when `NODE_ENV === "test"` and `ARRIVAL_OTP_SECRET` is omitted.
+ */
+export function getArrivalOtpSecret(
+  envSource: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = envSource.ARRIVAL_OTP_SECRET;
+  if (typeof raw === "string" && raw.length > 0) {
+    return raw.length >= 32 ? raw : null;
+  }
+
+  const nodeEnv = envSource.NODE_ENV ?? process.env.NODE_ENV;
+  if (nodeEnv === "test") {
+    return getSessionSigningSecret(envSource);
+  }
+
+  return null;
+}
+
+/**
+ * Public Razorpay Key ID safe to pass to Razorpay Standard Checkout (`checkout.js`).
+ * Returns null unless full server + public checkout credentials are configured.
+ */
+export function getRazorpayCheckoutKeyId(
+  envSource: Record<string, string | undefined> = process.env
+): string | null {
+  const publicKey = envSource.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim();
+  const serverKey = envSource.RAZORPAY_KEY_ID?.trim();
+  const serverSecret = envSource.RAZORPAY_KEY_SECRET?.trim();
+  if (!publicKey || !serverKey || !serverSecret) {
+    return null;
+  }
+  return publicKey;
+}
+
+/**
  * Server-only accessor for the external WhatsApp OTP worker (`WA_WORKER_URL` + `WA_WORKER_SECRET`).
  * Returns null when `WA_WORKER_URL` is unset so callers can report `{ state: "unconfigured" }`
  * or select the offline/test OTP transport; fails closed if URL is set without a valid 32+ char secret.

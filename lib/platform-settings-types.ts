@@ -54,6 +54,7 @@ export type PublicPlatformSettingsDto = {
   upi_adjustment_bps: number;
   merchant_upi_vpa: string;
   merchant_payee_name: string;
+  razorpay_checkout_enabled: boolean;
 };
 
 export type PlatformSettingsDto = PublicPlatformSettingsDto & {
@@ -85,6 +86,7 @@ export const DEFAULT_PUBLIC_PLATFORM_SETTINGS: PublicPlatformSettingsDto = {
   upi_adjustment_bps: 0,
   merchant_upi_vpa: "giggs@okaxis",
   merchant_payee_name: "Giggs Home Services",
+  razorpay_checkout_enabled: false,
 };
 
 export const DEFAULT_DISPATCH_CONFIG: RuntimeDispatchConfig = {

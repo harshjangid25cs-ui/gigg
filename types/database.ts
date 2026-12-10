@@ -299,6 +299,12 @@ export interface PublicProfiles {
   id: string | null;
 }
 
+export interface RateLimitBuckets {
+  bucket: string;
+  hit_count: Generated<number>;
+  window_started_at: Generated<Timestamp>;
+}
+
 export interface Ratings {
   comment: string | null;
   created_at: Generated<Timestamp>;
@@ -414,6 +420,23 @@ export interface WebhookEvents {
   received_at: Generated<Timestamp>;
 }
 
+export interface WorkerJobPayments {
+  attempt_number: number | null;
+  created_at: Timestamp | null;
+  id: string | null;
+  job_id: string | null;
+  payment_method: string | null;
+  platform_fee_bps: number | null;
+  platform_gross_fee: Numeric | null;
+  status: PaymentStatus | null;
+  total_amount: Numeric | null;
+  upi_adjustment_amount: Numeric | null;
+  warranty_hold_amount: Numeric | null;
+  warranty_hold_bps: number | null;
+  worker_initial_payout: Numeric | null;
+  worker_share_bps: number | null;
+}
+
 export interface WorkerOpenDrives {
   approx_distance_km: Numeric | null;
   drive_id: string | null;
@@ -473,6 +496,7 @@ export interface DB {
   platform_settings: PlatformSettings;
   price_revisions: PriceRevisions;
   public_profiles: PublicProfiles;
+  rate_limit_buckets: RateLimitBuckets;
   ratings: Ratings;
   refunds: Refunds;
   services: Services;
@@ -485,6 +509,7 @@ export interface DB {
   warranty_claims: WarrantyClaims;
   warranty_holds: WarrantyHolds;
   webhook_events: WebhookEvents;
+  worker_job_payments: WorkerJobPayments;
   worker_open_drives: WorkerOpenDrives;
   worker_open_offers: WorkerOpenOffers;
   worker_profiles: WorkerProfiles;

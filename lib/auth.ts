@@ -158,6 +158,10 @@ export function verifySessionToken(
     return null;
   }
 
+  if (expectedSig.toString("base64url") !== sigB64) {
+    return null;
+  }
+
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));

@@ -48,6 +48,13 @@ export function verifyBearerSecret(authHeader, expectedSecret) {
 
 const MAX_BODY_BYTES = 16_384;
 
+class BadJsonError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BadJsonError";
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let bytes = 0;
@@ -55,7 +62,7 @@ function readJsonBody(req) {
     req.on("data", (chunk) => {
       bytes += chunk.length;
       if (bytes > MAX_BODY_BYTES) {
-        reject(new Error("Body too large"));
+        reject(new BadJsonError("Body too large"));
         req.destroy();
       } else {
         chunks.push(chunk);
@@ -65,17 +72,47 @@ function readJsonBody(req) {
       try {
         resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {});
       } catch {
-        reject(new Error("Bad JSON payload"));
+        reject(new BadJsonError("Bad JSON payload"));
       }
     });
     req.on("error", reject);
   });
 }
 
-function sendJson(res, statusCode, body) {
+const ROUTE_RATE_LIMITS = {
+  "/link/qr": { limit: 10, windowMs: 60_000 },
+  "/link/pairing-code": { limit: 10, windowMs: 60_000 },
+  "/send": { limit: 60, windowMs: 60_000 },
+};
+
+const rateBuckets = new Map();
+
+export function resetWorkerRateLimits() {
+  rateBuckets.clear();
+}
+
+function checkInProcessRateLimit(key, limit, windowMs, nowMs = Date.now()) {
+  const existing = rateBuckets.get(key);
+  if (!existing || nowMs >= existing.windowStartedAt + windowMs) {
+    rateBuckets.set(key, { windowStartedAt: nowMs, count: 1 });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  if (existing.count >= limit) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((existing.windowStartedAt + windowMs - nowMs) / 1000)
+    );
+    return { allowed: false, retryAfterSeconds };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function sendJson(res, statusCode, body, extraHeaders = {}) {
   res.writeHead(statusCode, {
     "content-type": "application/json",
     "cache-control": "no-store",
+    ...extraHeaders,
   });
   res.end(JSON.stringify(body));
 }
@@ -97,6 +134,21 @@ export async function handleWorkerRequest(req, res, { wa, secret }) {
       return sendJson(res, 401, {
         error: "Unauthorized: invalid or missing bearer token",
       });
+    }
+
+    if (req.method === "POST") {
+      const rule = ROUTE_RATE_LIMITS[pathname];
+      if (rule) {
+        const rl = checkInProcessRateLimit(pathname, rule.limit, rule.windowMs);
+        if (!rl.allowed) {
+          return sendJson(
+            res,
+            429,
+            { error: "rate_limited" },
+            { "retry-after": String(rl.retryAfterSeconds) }
+          );
+        }
+      }
     }
 
     if (req.method === "GET" && pathname === "/status") {
@@ -146,8 +198,14 @@ export async function handleWorkerRequest(req, res, { wa, secret }) {
 
     return sendJson(res, 404, { error: "Not found" });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Worker request error";
-    return sendJson(res, 400, { error: msg });
+    console.error(
+      "[wa-worker] Request error:",
+      err instanceof Error ? err.message : err
+    );
+    if (err instanceof BadJsonError) {
+      return sendJson(res, 400, { error: "invalid_json" });
+    }
+    return sendJson(res, 500, { error: "worker_request_failed" });
   }
 }
 

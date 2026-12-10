@@ -150,14 +150,14 @@ describe("T17 Ops Console, Rework Settlement, Disputes & Incidents Integration T
     const client = await ownerPool.connect();
     try {
       await client.query(
-        `INSERT INTO public.users (id, full_name, phone) VALUES
-           ($1, 'T17 Ops Cust 1', '+919917110001'),
-           ($2, 'T17 Ops Cust 2', '+919917110002'),
-           ($3, 'T17 Orig Worker', '+919917110003'),
-           ($4, 'T17 Rework Tech', '+919917110004'),
-           ($5, 'T17 Std Worker',  '+919917110005'),
-           ($6, 'T17 Soc Admin',   '+919917110006'),
-           ($7, 'T17 Super Ops',   '+919917110007')`,
+        `INSERT INTO public.users (id, full_name, phone, role) VALUES
+           ($1, 'T17 Ops Cust 1', '+919917110001', 'customer'),
+           ($2, 'T17 Ops Cust 2', '+919917110002', 'customer'),
+           ($3, 'T17 Orig Worker', '+919917110003', 'worker'),
+           ($4, 'T17 Rework Tech', '+919917110004', 'worker'),
+           ($5, 'T17 Std Worker',  '+919917110005', 'worker'),
+           ($6, 'T17 Soc Admin',   '+919917110006', 'society_admin'),
+           ($7, 'T17 Super Ops',   '+919917110007', 'super_admin')`,
         [
           OP.cust1,
           OP.cust2,

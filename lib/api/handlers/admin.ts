@@ -9,7 +9,9 @@ import {
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { maskIndianPhone } from "@/lib/auth/otp";
-import { withActor, type DbClient } from "@/lib/db";
+import type { DbClient } from "@/lib/db";
+import { getRazorpayCheckoutKeyId } from "@/lib/env";
+import { withLiveSuperAdminActor } from "@/lib/api/admin-auth";
 import { paiseToDecimalString, rupeesToPaise } from "@/lib/format";
 import {
   DEFAULT_PLATFORM_SETTINGS,
@@ -41,6 +43,7 @@ import type {
 export type AdminHandlerDeps = {
   verifier?: AuthSessionVerifier;
   dbClient?: DbClient;
+  envSource?: Record<string, string | undefined>;
 };
 
 export type RouteContextWithId = {
@@ -361,7 +364,7 @@ function mapSettingsRow(row: {
   upi_auto_confirm: boolean;
   upi_adjustment_bps: number;
   updated_at: Date | string;
-}): PlatformSettingsDto {
+}, envSource?: Record<string, string | undefined>): PlatformSettingsDto {
   const gatewayParsed = paymentGatewayModeSchema.safeParse(
     row.active_payment_gateway
   );
@@ -391,6 +394,7 @@ function mapSettingsRow(row: {
       row.merchant_upi_vpa || DEFAULT_PLATFORM_SETTINGS.merchant_upi_vpa,
     merchant_payee_name:
       row.merchant_payee_name || DEFAULT_PLATFORM_SETTINGS.merchant_payee_name,
+    razorpay_checkout_enabled: Boolean(getRazorpayCheckoutKeyId(envSource)),
     active_payment_gateway: gatewayMode,
     upi_auto_confirm: Boolean(row.upi_auto_confirm),
     upi_adjustment_bps: Number(row.upi_adjustment_bps ?? 0),
@@ -813,7 +817,7 @@ export function createAdminOverviewHandler(deps: AdminHandlerDeps = {}) {
       const actor = await resolveServerActor(verifier, request);
       assertSuperAdmin(actor);
 
-      const data = await withActor(
+      const data = await withLiveSuperAdminActor(
         actor,
         (trx) => fetchAdminOverviewData(trx),
         deps.dbClient
@@ -852,7 +856,18 @@ export function createUpdatePlatformSettingsHandler(
         );
       }
 
-      const updated = await withActor(
+      if (
+        body.active_payment_gateway === "razorpay" &&
+        !getRazorpayCheckoutKeyId(deps.envSource)
+      ) {
+        throw new HttpApiError(
+          422,
+          "rule_violation",
+          "Cannot set active_payment_gateway to 'razorpay' until NEXT_PUBLIC_RAZORPAY_KEY_ID, RAZORPAY_KEY_ID, and RAZORPAY_KEY_SECRET are configured"
+        );
+      }
+
+      const updated = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const curr = await trx
@@ -950,7 +965,7 @@ export function createUpdatePlatformSettingsHandler(
           if (!row) {
             throw new Error("admin_update_platform_settings returned no row");
           }
-          return mapSettingsRow(row);
+          return mapSettingsRow(row, deps.envSource);
         },
         deps.dbClient
       );
@@ -978,7 +993,7 @@ export function createAdminSkillHandler(deps: AdminHandlerDeps = {}) {
       const body = await parseStrictJsonBody(createSkillBodySchema, request);
       const normalized = body.name.trim().toLowerCase();
 
-      const created = await withActor(
+      const created = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           return await trx
@@ -1020,7 +1035,7 @@ export function createAdminServiceHandler(deps: AdminHandlerDeps = {}) {
         "base_rate"
       );
 
-      const created = await withActor(
+      const created = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const skill = await trx
@@ -1109,7 +1124,7 @@ export function createUpdateAdminServiceHandler(deps: AdminHandlerDeps = {}) {
           ? validatePositiveRupeesToDecimalString(body.base_rate, "base_rate")
           : undefined;
 
-      const updated = await withActor(
+      const updated = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           if (body.skill_id) {
@@ -1212,7 +1227,7 @@ export function createAdminSetUserRoleHandler(deps: AdminHandlerDeps = {}) {
       );
       const body = await parseStrictJsonBody(setUserRoleBodySchema, request);
 
-      const updated = await withActor(
+      const updated = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -1265,7 +1280,7 @@ export function createAdminReviewWorkerKycHandler(
       );
       const body = await parseStrictJsonBody(reviewWorkerKycBodySchema, request);
 
-      const updated = await withActor(
+      const updated = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -1317,7 +1332,7 @@ export function createAdminSetWorkerSkillHandler(deps: AdminHandlerDeps = {}) {
       );
       const body = await parseStrictJsonBody(setWorkerSkillBodySchema, request);
 
-      const result = await withActor(
+      const result = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const wp = await trx
@@ -1405,7 +1420,7 @@ export function createAdminSocietyHandler(deps: AdminHandlerDeps = {}) {
 
       const body = await parseStrictJsonBody(createSocietyBodySchema, request);
 
-      const created = await withActor(
+      const created = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const [adminUser, settings] = await Promise.all([
@@ -1516,7 +1531,7 @@ export function createUpdateAdminSocietyHandler(deps: AdminHandlerDeps = {}) {
       );
       const body = await parseStrictJsonBody(updateSocietyBodySchema, request);
 
-      const updated = await withActor(
+      const updated = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           if (body.admin_user_id) {
@@ -1627,7 +1642,7 @@ export function createAdminFlatHandler(deps: AdminHandlerDeps = {}) {
       );
       const body = await parseStrictJsonBody(createFlatBodySchema, request);
 
-      const created = await withActor(
+      const created = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const soc = await trx
@@ -1691,7 +1706,7 @@ export function createAdminPaymentsHandler(deps: AdminHandlerDeps = {}) {
       const url = new URL(request.url);
       const statusFilter = url.searchParams.get("status")?.trim() ?? "";
 
-      const payload = await withActor(
+      const payload = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           let paymentsQuery = trx
@@ -1838,7 +1853,7 @@ export function createAdminVerifyUpiHandler(deps: AdminHandlerDeps = {}) {
       );
       const body = await parseStrictJsonBody(verifyUpiPaymentBodySchema, request);
 
-      const result = await withActor(
+      const result = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -1910,7 +1925,7 @@ export function createAdminSetJobPriceHandler(deps: AdminHandlerDeps = {}) {
         "final_price"
       );
 
-      const updated = await withActor(
+      const updated = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{

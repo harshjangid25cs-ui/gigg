@@ -136,6 +136,7 @@ async function cleanupT18E2EFixtures() {
     E2E_AUTH.workerPhoneE164,
     E2E_AUTH.opsPhoneE164,
   ];
+  await ownerPool.query(`DELETE FROM public.rate_limit_buckets`);
   await ownerPool.query(
     `DELETE FROM public.otp_challenges WHERE phone = ANY($1::varchar[])`,
     [phones]

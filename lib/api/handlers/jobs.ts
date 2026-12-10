@@ -10,7 +10,7 @@ import {
 import { ARRIVAL_OTP_CONFIG } from "@/lib/config";
 import { getAuthenticatedPlatformGates } from "@/lib/platform-settings";
 import { withActor, type DbClient } from "@/lib/db";
-import { getSessionSigningSecret } from "@/lib/env";
+import { getArrivalOtpSecret } from "@/lib/env";
 import {
   deriveArrivalOtp,
   hashArrivalOtpSha256,
@@ -414,7 +414,7 @@ export async function fetchSafeJobForActor(
     const secret =
       options.otpSecret !== undefined
         ? options.otpSecret
-        : getSessionSigningSecret();
+        : getArrivalOtpSecret();
     const arrival_otp =
       jobRow.customer_id === actor.userId &&
       jobRow.status === "assigned" &&
@@ -740,7 +740,7 @@ export function createGetJobHandler(deps: JobHandlerDeps = {}) {
             otpSecret:
               deps.otpSecret !== undefined
                 ? deps.otpSecret
-                : getSessionSigningSecret(deps.envSource ?? process.env),
+                : getArrivalOtpSecret(deps.envSource ?? process.env),
           });
           if (!job) {
             throw new HttpApiError(404, "not_found", "Job not found");
@@ -872,7 +872,7 @@ export function createClaimJobHandler(deps: JobHandlerDeps = {}) {
       const effectiveSecret =
         deps.otpSecret !== undefined
           ? deps.otpSecret
-          : getSessionSigningSecret(deps.envSource ?? process.env);
+          : getArrivalOtpSecret(deps.envSource ?? process.env);
 
       const payload = await withActor(
         actor,

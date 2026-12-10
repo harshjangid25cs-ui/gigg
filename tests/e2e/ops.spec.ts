@@ -179,11 +179,11 @@ async function seedFixtures() {
   const client = await ownerPool.connect();
   try {
     await client.query(
-      `INSERT INTO public.users (id, full_name, phone) VALUES
-         ($1, 'E2E Ops Customer', '+919900006601'),
-         ($2, 'E2E Orig Tech',    '+919900006602'),
-         ($3, 'E2E Rework Pro',   '+919900006603'),
-         ($4, 'E2E Ops Admin',    '+919900006604')`,
+      `INSERT INTO public.users (id, full_name, phone, role) VALUES
+         ($1, 'E2E Ops Customer', '+919900006601', 'customer'),
+         ($2, 'E2E Orig Tech',    '+919900006602', 'worker'),
+         ($3, 'E2E Rework Pro',   '+919900006603', 'worker'),
+         ($4, 'E2E Ops Admin',    '+919900006604', 'super_admin')`,
       [E2E_OP.cust, E2E_OP.origWorker, E2E_OP.reworkWorker, E2E_OP.ops]
     );
 

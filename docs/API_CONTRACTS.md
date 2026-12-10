@@ -3,7 +3,7 @@
 Base path `/api`. JSON in and out. The server verifies the session (provider per DECISIONS O-03) and takes the actor and role from it, never from the request. Do not add an endpoint that is not listed without asking.
 
 Error shape for every failure: `{ "error": { "code": "<snake_case>", "message": "<human text>" } }`.
-Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict`, `422 rule_violation`.
+Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `404 not_found`, `409 conflict`, `422 rule_violation`, `429 rate_limited`.
 
 | Method and path | Role | Request | Success | Errors |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /auth/verify-otp` | public | `phone`, `otp` | 200 `{user: {id, full_name, role}, needs_onboarding}` + `Set-Cookie: giggs_session` | 400 invalid/expired/missing OTP; 429 `too_many_attempts` |
 | `POST /auth/onboarding` | C, W | `full_name`, `role` (`customer` \| `worker`) | 200 `{user: {id, full_name, role, onboarded_at}}` + refreshed `giggs_session` | 401; 403 privileged role rejected; 409 already onboarded |
 | `POST /auth/logout` | any | none | 200 `{ok: true}` + cleared `giggs_session` | none |
-| `GET /ops/whatsapp` | O | none | 200 `{state, workerOnline, workerUrl?, status, phone, qrDataUrl, pairingCode}` | 401; 403 |
+| `GET /ops/whatsapp` | O | none | 200 `{state, workerOnline, status, phone, qrDataUrl, pairingCode}` | 401; 403 |
 | `POST /ops/whatsapp` | O | `{action: "link_qr" \| "link_pairing" \| "logout" \| "test_send", ...}` | 200 worker state/result | 400; 401; 403; 503 worker offline |
 | `POST /jobs` | C | `service_id`, `location {lat,lng}`, `service_address?`, `flat_id?`, `drive_id?`, `scheduled_for?`, `before_photo_path?` | 201 `{job_id, status, expires_at}` | 403 not approved member for drive; 409 drive not collecting; 422 service inactive |
 | `POST /jobs/{id}/cancel` | C, W | `reason` | 200 `{status}` | 409 transition not allowed |
@@ -20,8 +20,8 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /jobs/{id}/revisions` | W | `proposed_amount` (new total), `reason`, `photo_path?` | 201 `{revision_id}` | 409 transition not allowed |
 | `POST /revisions/{id}/respond` | C | `decision` approve or reject | 200 `{status, revision_status, final_price}` | 409 already responded |
 | `POST /jobs/{id}/complete` | W | `after_photo_path` | 200 `{status}` | 422 photo required |
-| `POST /jobs/{id}/pay` | C | none | 201 `{payment_id, gateway_mode, gateway_order, direct_upi?}` | 409 already paid; 422 gateway disabled |
-| `POST /jobs/{id}/pay-upi` | C | `{utr_number, payer_vpa?}` | 200 `{payment_id, status: "pending", job_status: "work_completed", upi_verification_status: "pending_verification", utr_number, auto_confirmed: false}` | 400 invalid 12-digit UTR; 403 not customer; 409 duplicate UTR / already paid |
+| `POST /jobs/{id}/pay` | C | none | 201 `{payment_id, gateway_mode, gateway_order, checkout_key_id?, direct_upi?}` | 409 already paid; 422 gateway disabled |
+| `POST /jobs/{id}/pay-upi` | C | `{utr_number, payer_vpa?}` | 200 `{payment_id, status: "pending", job_status: "work_completed", upi_verification_status: "pending_verification", utr_number, auto_confirmed: false}` | 400 invalid 12-digit UTR; 403 not customer; 409 duplicate UTR / already paid; 429 `rate_limited` |
 | `POST /webhooks/{provider}` | provider | provider payload | 200 always after signature check and dedupe | 400 bad signature |
 | `POST /jobs/{id}/warranty-claims` | C | `reason`, `claim_photo_path?` | 201 `{claim_id}` | 409 hold already released or claim exists |
 | `POST /jobs/{id}/ratings` | C | `score` 1-5, `comment?` | 201 `{rating_id, job_id, score, comment, created_at}` | 409 already rated; 422 job not payable-complete |
@@ -67,9 +67,9 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `GET /ops/claims` | O | optional `status` | 200 list | 403 |
 | `GET /ops/disputes` | O | optional `status` | 200 list | 403 |
 | `GET /ops/incidents` | O | optional `status` | 200 list | 403 |
-| `POST /uploads/presign` | C, W | `job_id`, `purpose`, `content_type`, `size` | 201 `{upload_url, object_key, expires_in}` | 403 not on this job; 422 type, size, or state not allowed |
-| `POST /files/sign-read` | C, W, O | `object_key` | 200 `{url, expires_in}` | 403 caller cannot read the owning row (or `society_admin`); 404 unknown key |
-| `POST /internal/tick` | scheduler | none; header `Authorization: Bearer <CRON_SECRET>` | 200 `{steps}` | 401 |
+| `POST /uploads/presign` | C, W | `job_id`, `purpose`, `content_type`, `size` | 201 `{upload_url, object_key, expires_in}` | 403 not on this job; 422 type, size, or state not allowed; 429 `rate_limited` |
+| `POST /files/sign-read` | C, W, O | `object_key` | 200 `{url, expires_in}` | 403 caller cannot read the owning row (or `society_admin`); 404 unknown key; 429 `rate_limited` |
+| `POST /internal/tick` | scheduler | none; header `Authorization: Bearer <CRON_SECRET>` | 200 `{steps}` | 401; 429 `rate_limited` |
 
 Where an endpoint above takes a file reference (`before_photo_path`, `after_photo_path`, `photo_path`, `claim_photo_path`, `evidence_paths`, `attachment_key`), the value is an R2 object key from `/uploads/presign`. The server verifies it with HEAD before saving.
 The request field `attachment_key` maps to the column `job_messages.attachment_path`.

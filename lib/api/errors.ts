@@ -10,6 +10,7 @@ export type ApiErrorCode =
   | "conflict"
   | "already_taken"
   | "rule_violation"
+  | "rate_limited"
   | "internal_error";
 
 export type ApiErrorBody = {
@@ -25,24 +26,28 @@ export type MappedApiError = {
   code: ApiErrorCode;
   message: string;
   details?: Record<string, unknown>;
+  headers?: Record<string, string>;
 };
 
 export class HttpApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
   readonly details?: Record<string, unknown>;
+  readonly headers?: Record<string, string>;
 
   constructor(
     status: number,
     code: ApiErrorCode,
     message: string,
-    details?: Record<string, unknown>
+    details?: Record<string, unknown>,
+    headers?: Record<string, string>
   ) {
     super(message);
     this.name = "HttpApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.headers = headers;
   }
 }
 
@@ -95,6 +100,7 @@ export function mapApiError(err: unknown): MappedApiError {
       code: err.code,
       message: err.message,
       ...(err.details ? { details: err.details } : {}),
+      ...(err.headers ? { headers: err.headers } : {}),
     };
   }
 
@@ -246,6 +252,7 @@ export function apiErrorResponse(err: unknown): NextResponse<ApiErrorBody> {
     {
       status: mapped.status,
       headers: {
+        ...(mapped.headers ?? {}),
         "Cache-Control": "no-store",
       },
     }

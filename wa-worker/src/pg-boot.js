@@ -9,10 +9,7 @@ const { Pool } = pg;
 loadWorkerEnvFiles();
 
 const DATA_DIR = resolveDataDir();
-const DB_URL =
-  process.env.WA_SESSION_DATABASE_URL ||
-  process.env.MIGRATION_DATABASE_URL ||
-  "";
+const DB_URL = process.env.WA_SESSION_DATABASE_URL || "";
 
 const pool = DB_URL ? new Pool({ connectionString: DB_URL, max: 2 }) : null;
 
@@ -39,17 +36,17 @@ function getAllFiles(dirPath, acc = []) {
   return acc;
 }
 
-async function restoreSessionFromPostgres() {
-  if (!pool) {
+export async function restoreSessionFromPostgres(overridePool = pool) {
+  if (!overridePool) {
     console.warn(
-      "[wa-worker:boot] WA_SESSION_DATABASE_URL / MIGRATION_DATABASE_URL unset; using local disk WA_DATA_DIR only."
+      "[wa-worker:boot] WA_SESSION_DATABASE_URL unset; using local disk WA_DATA_DIR only."
     );
     return;
   }
 
   fs.mkdirSync(DATA_DIR, { recursive: true });
   try {
-    const { rows } = await pool.query(
+    const { rows } = await overridePool.query(
       "SELECT filename, content FROM public.wa_session_files"
     );
     let restored = 0;
@@ -76,17 +73,21 @@ async function restoreSessionFromPostgres() {
 
 let isSyncing = false;
 
-async function syncSessionToPostgres() {
-  if (!pool || isSyncing || !fs.existsSync(DATA_DIR)) return;
+export async function syncSessionToPostgres(overridePool = pool) {
+  if (!overridePool || isSyncing || !fs.existsSync(DATA_DIR)) return;
   isSyncing = true;
 
+  let client;
   try {
     const relFiles = getAllFiles(DATA_DIR);
+    client = await overridePool.connect();
+    await client.query("BEGIN");
+
     if (relFiles.length > 0) {
       for (const rel of relFiles) {
         const localFile = path.resolve(DATA_DIR, ...rel.split("/"));
         const content = fs.readFileSync(localFile).toString("base64");
-        await pool.query(
+        await client.query(
           `INSERT INTO public.wa_session_files (filename, content, updated_at)
            VALUES ($1, $2, now())
            ON CONFLICT (filename) DO UPDATE
@@ -97,23 +98,31 @@ async function syncSessionToPostgres() {
       }
     }
 
-    const { rows: existing } = await pool.query(
+    const { rows: existing } = await client.query(
       "SELECT filename FROM public.wa_session_files"
     );
     const activeSet = new Set(relFiles);
     const stale = existing.map((r) => r.filename).filter((f) => !activeSet.has(f));
     if (stale.length > 0) {
-      await pool.query(
+      await client.query(
         "DELETE FROM public.wa_session_files WHERE filename = ANY($1::text[])",
         [stale]
       );
     }
+
+    await client.query("COMMIT");
   } catch (err) {
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+    }
     console.error(
       "[wa-worker:boot] Failed syncing WhatsApp session files:",
       err instanceof Error ? err.message : err
     );
   } finally {
+    if (client) {
+      client.release();
+    }
     isSyncing = false;
   }
 }
@@ -143,7 +152,12 @@ async function boot() {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
-boot().catch((err) => {
-  console.error("[wa-worker:boot] Fatal error:", err);
-  process.exit(1);
-});
+const isPgBootEntrypoint =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isPgBootEntrypoint) {
+  boot().catch((err) => {
+    console.error("[wa-worker:boot] Fatal error:", err);
+    process.exit(1);
+  });
+}

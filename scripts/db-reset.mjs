@@ -87,7 +87,7 @@ execFileSync(
   }
 );
 
-console.log("[db:reset] Provisioning local-only runtime login role giggs_app_local (inheriting giggs_app)...");
+console.log("[db:reset] Provisioning local-only runtime login roles giggs_app_local and giggs_wa_session_local...");
 const client = new Client({ connectionString: LOCAL_MIGRATION_URL });
 await client.connect();
 try {
@@ -104,6 +104,18 @@ try {
           WITH LOGIN PASSWORD 'giggs_app_local'
           NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT;
         GRANT giggs_app TO giggs_app_local;
+      END IF;
+
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'giggs_wa_session_local') THEN
+        CREATE ROLE giggs_wa_session_local
+          LOGIN PASSWORD 'giggs_wa_session_local'
+          NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT
+          IN ROLE giggs_wa_session;
+      ELSE
+        ALTER ROLE giggs_wa_session_local
+          WITH LOGIN PASSWORD 'giggs_wa_session_local'
+          NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT;
+        GRANT giggs_wa_session TO giggs_wa_session_local;
       END IF;
     END
     $$;

@@ -8,7 +8,8 @@ import {
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { paiseToDecimalString, rupeesToPaise } from "@/lib/format";
-import { withActor, type DbClient } from "@/lib/db";
+import type { DbClient } from "@/lib/db";
+import { withLiveSuperAdminActor } from "@/lib/api/admin-auth";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
 import {
   jobIdParamSchema,
@@ -511,7 +512,7 @@ export function createListOpsClaimsHandler(deps: OpsHandlerDeps = {}) {
       assertSuperAdmin(actor);
       const status = parseStatusQuery(request.url, claimStatusFilterSchema);
 
-      const claims = await withActor(
+      const claims = await withLiveSuperAdminActor(
         actor,
         (trx) => fetchOpsClaimsList(trx, status),
         deps.dbClient
@@ -540,7 +541,7 @@ export function createDecideClaimHandler(deps: OpsHandlerDeps = {}) {
       const { id: claimId } = await parseParams(jobIdParamSchema, context.params);
       const body = await parseStrictJsonBody(decideClaimBodySchema, request);
 
-      const row = await withActor(
+      const row = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -587,7 +588,7 @@ export function createAssignReworkHandler(deps: OpsHandlerDeps = {}) {
       const { id: claimId } = await parseParams(jobIdParamSchema, context.params);
       const body = await parseStrictJsonBody(assignReworkBodySchema, request);
 
-      const row = await withActor(
+      const row = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -636,7 +637,7 @@ export function createCompleteReworkHandler(deps: OpsHandlerDeps = {}) {
       const body = await parseStrictJsonBody(completeReworkBodySchema, request);
       const reworkCost = normalizePositiveRupees(body.rework_cost, "rework_cost");
 
-      const row = await withActor(
+      const row = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -694,7 +695,7 @@ export function createListOpsDisputesHandler(deps: OpsHandlerDeps = {}) {
       assertSuperAdmin(actor);
       const status = parseStatusQuery(request.url, disputeStatusFilterSchema);
 
-      const disputes = await withActor(
+      const disputes = await withLiveSuperAdminActor(
         actor,
         (trx) => fetchOpsDisputesList(trx, status),
         deps.dbClient
@@ -727,7 +728,7 @@ export function createResolveDisputeHandler(deps: OpsHandlerDeps = {}) {
         "refund_amount"
       );
 
-      const row = await withActor(
+      const row = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{
@@ -781,7 +782,7 @@ export function createListOpsIncidentsHandler(deps: OpsHandlerDeps = {}) {
       assertSuperAdmin(actor);
       const status = parseStatusQuery(request.url, incidentStatusFilterSchema);
 
-      const incidents = await withActor(
+      const incidents = await withLiveSuperAdminActor(
         actor,
         (trx) => fetchOpsIncidentsList(trx, status),
         deps.dbClient
@@ -810,7 +811,7 @@ export function createResolveIncidentHandler(deps: OpsHandlerDeps = {}) {
       const { id: incidentId } = await parseParams(jobIdParamSchema, context.params);
       const body = await parseStrictJsonBody(resolveIncidentBodySchema, request);
 
-      const row = await withActor(
+      const row = await withLiveSuperAdminActor(
         actor,
         async (trx) => {
           const res = await sql<{

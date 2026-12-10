@@ -9,6 +9,11 @@ import {
 import { STORAGE_CONFIG } from "@/lib/config";
 import { withActor, type DbClient } from "@/lib/db";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
+import {
+  createPgRateLimiter,
+  enforceRateLimit,
+  type RateLimiter,
+} from "@/lib/api/rate-limit";
 import { parseStrictJsonBody } from "@/lib/api/validation";
 import {
   createR2StorageGateway,
@@ -20,6 +25,7 @@ export type FilesHandlerDeps = {
   verifier?: AuthSessionVerifier;
   dbClient?: DbClient;
   storage?: StorageGateway;
+  rateLimiter?: RateLimiter;
 };
 
 const signReadRequestSchema = z.strictObject({
@@ -56,6 +62,15 @@ export function createSignReadHandler(deps: FilesHandlerDeps = {}) {
           "Caller role cannot read job files"
         );
       }
+
+      const limiter = deps.rateLimiter ?? createPgRateLimiter(deps.dbClient);
+      await enforceRateLimit(limiter, [
+        {
+          bucket: `files-sign-read:user:${actor.userId}`,
+          limit: 120,
+          windowSeconds: 300,
+        },
+      ]);
 
       const objectKey = body.object_key;
 

@@ -8,7 +8,7 @@ import {
 } from "@/lib/auth";
 import { withActor, type DbClient } from "@/lib/db";
 import { getAuthenticatedPlatformGates } from "@/lib/platform-settings";
-import { getSessionSigningSecret } from "@/lib/env";
+import { getArrivalOtpSecret } from "@/lib/env";
 import { deriveArrivalOtp, hashArrivalOtpSha256 } from "@/lib/otp";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
 import {
@@ -322,7 +322,7 @@ export function createClaimDriveHandler(deps: DriveHandlerDeps = {}) {
       const effectiveSecret =
         deps.otpSecret !== undefined
           ? deps.otpSecret
-          : getSessionSigningSecret(deps.envSource ?? process.env);
+          : getArrivalOtpSecret(deps.envSource ?? process.env);
 
       const claimedDrive = await withActor(
         actor,

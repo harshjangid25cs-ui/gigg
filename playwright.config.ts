@@ -10,6 +10,9 @@ const E2E_SESSION_SECRET =
 const E2E_OTP_HMAC_SECRET =
   process.env.OTP_HMAC_SECRET ??
   "giggs-e2e-test-otp-hmac-secret-32-chars!!";
+const E2E_ARRIVAL_OTP_SECRET =
+  process.env.ARRIVAL_OTP_SECRET ??
+  "giggs-e2e-test-arrival-otp-secret-32-char";
 const E2E_WA_PORT = 3007;
 const E2E_WA_WORKER_URL = `http://127.0.0.1:${E2E_WA_PORT}`;
 const E2E_WA_WORKER_SECRET =
@@ -23,6 +26,7 @@ const E2E_R2_ENDPOINT = `http://127.0.0.1:${E2E_R2_PORT}`;
 assertLocalDbUrl(E2E_DATABASE_URL);
 process.env.SESSION_SIGNING_SECRET = E2E_SESSION_SECRET;
 process.env.OTP_HMAC_SECRET = E2E_OTP_HMAC_SECRET;
+process.env.ARRIVAL_OTP_SECRET = E2E_ARRIVAL_OTP_SECRET;
 process.env.E2E_R2_PORT = String(E2E_R2_PORT);
 process.env.E2E_WA_PORT = String(E2E_WA_PORT);
 process.env.WA_WORKER_SECRET = E2E_WA_WORKER_SECRET;
@@ -59,6 +63,7 @@ export default defineConfig({
       DATABASE_URL: E2E_DATABASE_URL,
       SESSION_SIGNING_SECRET: E2E_SESSION_SECRET,
       OTP_HMAC_SECRET: E2E_OTP_HMAC_SECRET,
+      ARRIVAL_OTP_SECRET: E2E_ARRIVAL_OTP_SECRET,
       WA_WORKER_URL: E2E_WA_WORKER_URL,
       WA_WORKER_SECRET: E2E_WA_WORKER_SECRET,
       R2_ACCOUNT_ID: "e2e-local-account",

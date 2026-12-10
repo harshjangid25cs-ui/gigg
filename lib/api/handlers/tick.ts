@@ -4,6 +4,11 @@ import { withSystem, type DbClient } from "@/lib/db";
 import { getSystemRuntimeSettingsFromTrx } from "@/lib/platform-settings";
 import { assertCronAuthorized } from "@/lib/api/cron-auth";
 import { apiErrorResponse } from "@/lib/api/errors";
+import {
+  createPgRateLimiter,
+  enforceRateLimit,
+  type RateLimiter,
+} from "@/lib/api/rate-limit";
 import type { PaymentGateway } from "@/lib/payments/gateway";
 import { dispatchQueuedPayouts } from "@/lib/payments/payout-dispatcher";
 
@@ -11,6 +16,7 @@ export type TickHandlerDeps = {
   dbClient?: DbClient;
   gateway?: PaymentGateway;
   envSource?: Record<string, string | undefined>;
+  rateLimiter?: RateLimiter;
 };
 
 /**
@@ -23,6 +29,16 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
   return async function POST(request: Request): Promise<Response> {
     try {
       assertCronAuthorized(request, deps.envSource);
+
+      const limiter =
+        deps.rateLimiter ?? createPgRateLimiter(deps.dbClient, deps.envSource);
+      await enforceRateLimit(limiter, [
+        {
+          bucket: "internal-tick:global",
+          limit: 60,
+          windowSeconds: 60,
+        },
+      ]);
 
       const offersCreated = await withSystem(async (trx) => {
         const runtime = await getSystemRuntimeSettingsFromTrx(trx);

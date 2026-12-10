@@ -429,4 +429,21 @@ test.describe("Axe Accessibility & Screenshot Capture", () => {
     expect(fs.existsSync(path.join(screensDir, "styleguide-768.png"))).toBe(true);
     expect(fs.existsSync(path.join(screensDir, "styleguide-1280.png"))).toBe(true);
   });
+
+  test("Serves HTTP security headers and nonce CSP on pages and restrictive CSP on APIs", async ({ page }) => {
+    const pageResponse = await page.goto("/");
+    expect(pageResponse).not.toBeNull();
+    const headers = pageResponse!.headers();
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["permissions-policy"]).toContain("geolocation=()");
+    expect(headers["content-security-policy"]).toContain("script-src 'self' 'nonce-");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["content-security-policy"]).toContain("http://127.0.0.1:3006");
+
+    const apiResponse = await page.request.get("/api/me");
+    expect(apiResponse.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(apiResponse.headers()["content-security-policy"]).toContain("default-src 'none'");
+  });
 });

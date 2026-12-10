@@ -17,7 +17,18 @@ OTP_HMAC_SECRET="replace-with-32-plus-char-random-otp-hmac-secret"
 WA_WORKER_URL="http://127.0.0.1:4100"
 WA_WORKER_SECRET="replace-with-32-plus-char-random-wa-worker-secret"
 WA_WORKER_PORT="4100"
-WA_SESSION_DATABASE_URL="postgres://postgres:postgres@localhost:5433/giggs_dev?sslmode=disable"
+WA_SESSION_DATABASE_URL="postgres://giggs_wa_session_local:giggs_wa_session_local@localhost:5433/giggs_dev?sslmode=disable"
+```
+
+## Production Neon Least-Privilege Role
+
+Always connect `WA_SESSION_DATABASE_URL` with a dedicated login role inheriting `giggs_wa_session` (which has grants strictly on `public.wa_session_files` and zero access to `users`, `payments`, `jobs`, or `otp_challenges`):
+
+```sql
+CREATE ROLE giggs_wa_session_prod
+  LOGIN PASSWORD '<strong-random-password>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT
+  IN ROLE giggs_wa_session;
 ```
 
 Run both Next.js and the WhatsApp worker locally:

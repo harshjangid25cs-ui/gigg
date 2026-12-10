@@ -28,6 +28,12 @@ import {
   getSystemRuntimeSettingsFromTrx,
 } from "@/lib/platform-settings";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
+import {
+  createPgRateLimiter,
+  enforceRateLimit,
+  extractClientIp,
+  type RateLimiter,
+} from "@/lib/api/rate-limit";
 import { parseStrictJsonBody } from "@/lib/api/validation";
 
 export type AuthHandlerDeps = {
@@ -35,6 +41,7 @@ export type AuthHandlerDeps = {
   dbClient?: DbClient;
   otpProvider?: OtpTransportProvider;
   envSource?: Record<string, string | undefined>;
+  rateLimiter?: RateLimiter;
 };
 
 const sendOtpBodySchema = z.strictObject({
@@ -144,6 +151,18 @@ export function createSendOtpHandler(deps: AuthHandlerDeps = {}) {
         }
         throw err;
       }
+
+      const limiter =
+        deps.rateLimiter ?? createPgRateLimiter(deps.dbClient, envSource);
+      const clientIp = extractClientIp(request);
+      await enforceRateLimit(limiter, [
+        { bucket: `send-otp:ip:${clientIp}`, limit: 60, windowSeconds: 900 },
+        {
+          bucket: `send-otp:phone:${phone.phoneE164}`,
+          limit: 15,
+          windowSeconds: 900,
+        },
+      ]);
 
       const code = generateLoginOtp();
       const codeHash = hashLoginOtp({
@@ -300,6 +319,18 @@ export function createVerifyOtpHandler(deps: AuthHandlerDeps = {}) {
           "Authentication secrets are not configured"
         );
       }
+
+      const limiter =
+        deps.rateLimiter ?? createPgRateLimiter(deps.dbClient, envSource);
+      const clientIp = extractClientIp(request);
+      await enforceRateLimit(limiter, [
+        { bucket: `verify-otp:ip:${clientIp}`, limit: 60, windowSeconds: 900 },
+        {
+          bucket: `verify-otp:phone:${phone.phoneE164}`,
+          limit: 15,
+          windowSeconds: 900,
+        },
+      ]);
 
       const codeHash = hashLoginOtp({
         phoneE164: phone.phoneE164,
