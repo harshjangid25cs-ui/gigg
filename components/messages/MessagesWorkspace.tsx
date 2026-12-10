@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 import { JobMessageThread } from "@/components/messages/JobMessageThread";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { MessagesIcon } from "@/components/shell/Icons";
 import type { MessageThreadSummaryDto } from "@/lib/api/handlers/messages";
 import type { JobStatus } from "@/types/database";
 
@@ -42,29 +44,35 @@ export function MessagesWorkspace({
       </div>
 
       {threads.length === 0 ? (
-        <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md items-start">
-          <h2 className="text-h2 font-semibold text-primary">
-            No active job conversations
-          </h2>
-          <p className="text-body-md text-secondary">
-            Job chat opens automatically once a worker claims your booking or you are assigned to a job.
-          </p>
-          <Link
-            href={actorRole === "customer" ? "/jobs" : "/worker"}
-            className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container transition-colors w-full md:w-auto"
-          >
-            {actorRole === "customer" ? "Go to Your Jobs" : "Go to Worker Dashboard"}
-          </Link>
-        </section>
+        <EmptyState
+          icon={<MessagesIcon aria-hidden="true" />}
+          title="No active job conversations"
+          description="Job chat opens automatically once a worker claims your booking or you are assigned to a job."
+          action={
+            <Link
+              href={actorRole === "customer" ? "/jobs" : "/worker"}
+              className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container transition-colors"
+            >
+              {actorRole === "customer"
+                ? "Go to Your Jobs"
+                : "Go to Worker Dashboard"}
+            </Link>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-lg items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
           <section
             aria-label="Job conversations"
-            className="lg:col-span-1 rounded-lg bg-surface p-md border-[1px] border-border flex flex-col gap-sm"
+            className="lg:col-span-4 rounded-lg bg-surface p-md border border-border flex flex-col gap-sm"
           >
-            <h2 className="text-h3 font-semibold text-primary">
-              Job Threads
-            </h2>
+            <div className="flex items-center justify-between gap-sm border-b border-border pb-sm">
+              <h2 className="text-h3 font-semibold text-primary">
+                Job Threads
+              </h2>
+              <span className="text-label-sm font-semibold text-secondary tabular-nums">
+                {threads.length}
+              </span>
+            </div>
             <ul className="flex flex-col gap-sm list-none p-0 m-0">
               {threads.map((thread) => {
                 const isSelected = activeThread?.job_id === thread.job_id;
@@ -74,10 +82,10 @@ export function MessagesWorkspace({
                       type="button"
                       onClick={() => setSelectedJobId(thread.job_id)}
                       aria-current={isSelected ? "true" : undefined}
-                      className={`w-full text-left min-h-tap-min p-md rounded-md border-[1px] flex flex-col gap-xs transition-colors ${
+                      className={`w-full text-left min-h-tap-min p-md rounded-md border flex flex-col gap-xs transition-colors ${
                         isSelected
-                          ? "bg-neutral border-tertiary"
-                          : "bg-surface border-border hover:bg-neutral"
+                          ? "bg-subtle border-primary"
+                          : "bg-surface border-border hover:bg-subtle"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-xs">
@@ -86,8 +94,9 @@ export function MessagesWorkspace({
                         </span>
                         <JobStatusBadge status={thread.status as JobStatus} />
                       </div>
-                      <span className="text-body-sm text-secondary">
-                        {thread.counterparty_name ?? "Counterparty"} · Box {thread.box_code}
+                      <span className="text-body-sm text-secondary tabular-nums">
+                        {thread.counterparty_name ?? "Counterparty"} · Box{" "}
+                        {thread.box_code}
                       </span>
                       {thread.last_message_preview ? (
                         <span className="text-body-sm text-secondary truncate">
@@ -101,7 +110,7 @@ export function MessagesWorkspace({
             </ul>
           </section>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-8">
             {activeThread ? (
               <JobMessageThread
                 key={activeThread.job_id}

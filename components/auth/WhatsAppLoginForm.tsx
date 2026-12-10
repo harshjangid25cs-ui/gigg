@@ -132,12 +132,15 @@ export function WhatsAppLoginForm() {
   }
 
   return (
-    <section className="w-full max-w-[var(--dialog-max-width)] mx-auto rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-      <div>
+    <section className="w-full max-w-[var(--dialog-max-width)] mx-auto rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
+      <div className="flex flex-col gap-xs">
+        <span className="text-label-sm font-semibold uppercase text-secondary">
+          WhatsApp OTP Sign-In
+        </span>
         <h1 className="text-h1 md:text-h1-lg font-bold text-primary">
           Sign in to Giggs
         </h1>
-        <p className="text-body-md text-secondary mt-xs">
+        <p className="text-body-md text-secondary">
           Verify your phone number with a one-time WhatsApp code.
         </p>
       </div>
@@ -145,7 +148,7 @@ export function WhatsAppLoginForm() {
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-md bg-danger-container text-on-danger-container p-md border-[1px] border-danger text-body-sm font-semibold flex items-center gap-xs"
+          className="rounded-md bg-danger-container text-on-danger-container p-md border border-danger text-body-sm font-semibold flex items-center gap-xs"
         >
           <AlertIcon aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -155,7 +158,7 @@ export function WhatsAppLoginForm() {
       {infoMsg ? (
         <div
           role="status"
-          className="rounded-md bg-success-container text-on-success-container p-md border-[1px] border-success text-body-sm font-semibold flex items-center gap-xs"
+          className="rounded-md bg-success-container text-on-success-container p-md border border-success text-body-sm font-semibold flex items-center gap-xs"
         >
           <CheckIcon aria-hidden="true" />
           <span>{infoMsg}</span>
@@ -174,7 +177,7 @@ export function WhatsAppLoginForm() {
             <div className="flex items-center gap-sm">
               <span
                 aria-hidden="true"
-                className="inline-flex items-center justify-center min-h-tap-min px-md rounded-md bg-neutral text-primary border-[1px] border-border text-body-md font-semibold shrink-0"
+                className="inline-flex items-center justify-center min-h-tap-min px-md rounded-md bg-subtle text-primary border border-border text-body-md font-semibold tabular-nums shrink-0"
               >
                 +91
               </span>
@@ -189,7 +192,7 @@ export function WhatsAppLoginForm() {
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 placeholder="9876543210"
-                className="min-h-tap-min w-full rounded-md bg-surface text-primary border-[1px] border-border px-md py-sm text-body-md"
+                className="min-h-tap-min w-full rounded-md bg-surface text-primary border border-border px-md py-sm text-body-md tabular-nums placeholder:text-secondary"
               />
             </div>
             <p className="text-body-sm text-secondary">
@@ -200,7 +203,7 @@ export function WhatsAppLoginForm() {
           <button
             type="submit"
             disabled={busy}
-            className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full md:w-auto transition-colors ${
+            className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full transition-colors ${
               busy
                 ? "bg-disabled text-on-disabled cursor-not-allowed"
                 : "bg-tertiary text-on-tertiary hover:bg-tertiary-container"
@@ -211,8 +214,8 @@ export function WhatsAppLoginForm() {
         </form>
       ) : (
         <form onSubmit={handleVerifySubmit} className="flex flex-col gap-md" noValidate>
-          <div className="flex flex-wrap items-center justify-between gap-sm rounded-md bg-neutral p-sm border-[1px] border-border">
-            <span className="text-body-sm text-primary font-semibold">
+          <div className="flex flex-wrap items-center justify-between gap-sm rounded-md bg-subtle p-sm border border-border">
+            <span className="text-body-sm text-primary font-semibold tabular-nums">
               {verifiedE164 ? maskIndianPhone(verifiedE164) : maskIndianPhone(phoneInput)}
             </span>
             <button
@@ -224,7 +227,7 @@ export function WhatsAppLoginForm() {
                 setErrorMsg(null);
                 setInfoMsg(null);
               }}
-              className="inline-flex items-center justify-center min-h-tap-min min-w-tap-min px-md py-xs rounded-md bg-surface text-primary border-[1px] border-border text-label-sm font-semibold hover:bg-neutral"
+              className="inline-flex items-center justify-center min-h-tap-min min-w-tap-min px-md py-xs rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-neutral"
             >
               Change number
             </button>
@@ -248,7 +251,7 @@ export function WhatsAppLoginForm() {
               value={otpInput}
               onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
               placeholder="123456"
-              className="min-h-tap-min w-full rounded-md bg-surface text-primary border-[1px] border-border px-md py-sm text-body-md font-semibold tracking-widest"
+              className="min-h-tap-min w-full rounded-md bg-subtle text-primary border border-border px-md py-sm text-money font-bold tracking-widest tabular-nums placeholder:text-secondary focus:bg-surface"
             />
             <p className="text-body-sm text-secondary">
               Code expires in 5 minutes. Locked after 5 incorrect attempts.
@@ -259,7 +262,7 @@ export function WhatsAppLoginForm() {
             <button
               type="submit"
               disabled={busy}
-              className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full md:w-auto transition-colors ${
+              className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full md:flex-1 transition-colors ${
                 busy
                   ? "bg-disabled text-on-disabled cursor-not-allowed"
                   : "bg-tertiary text-on-tertiary hover:bg-tertiary-container"
@@ -272,10 +275,10 @@ export function WhatsAppLoginForm() {
               type="button"
               disabled={busy || countdown > 0}
               onClick={() => void requestOtp(verifiedE164 ?? phoneInput)}
-              className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md border-[1px] text-label-lg font-semibold w-full md:w-auto ${
+              className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md border text-label-lg font-semibold tabular-nums w-full md:w-auto ${
                 busy || countdown > 0
                   ? "bg-disabled text-on-disabled border-border cursor-not-allowed"
-                  : "bg-surface text-primary border-border hover:bg-neutral"
+                  : "bg-surface text-primary border-border hover:bg-subtle"
               }`}
             >
               {countdown > 0 ? `Resend in ${countdown}s` : "Resend code"}

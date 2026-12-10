@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { POLL_INTERVAL_MS } from "@/lib/config";
 import { withActor } from "@/lib/db";
+import { getPublicPlatformSettings } from "@/lib/platform-settings";
 import { getServerComponentActor } from "@/lib/server-auth";
 import {
   fetchAdminDrivesWorkspaceData,
@@ -19,21 +19,33 @@ export default async function DrivesPage({
 }: {
   searchParams: Promise<{ societyId?: string; flatId?: string }>;
 }) {
-  const actor = await getServerComponentActor();
+  const [actor, settings] = await Promise.all([
+    getServerComponentActor(),
+    getPublicPlatformSettings(),
+  ]);
+  const pollIntervalMs = settings.poll_interval_ms;
 
   if (!actor) {
     return (
-      <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md items-start">
+      <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md items-start">
         <h1 className="text-h1 font-bold text-primary">Sign in required</h1>
         <p className="text-body-md text-secondary">
           Please sign in with an active session to view society drives and memberships.
         </p>
-        <Link
-          href="/"
-          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold"
-        >
-          Return home
-        </Link>
+        <div className="flex flex-wrap gap-sm">
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container transition-colors"
+          >
+            Sign in with WhatsApp OTP
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle transition-colors"
+          >
+            Return home
+          </Link>
+        </div>
       </section>
     );
   }
@@ -50,7 +62,7 @@ export default async function DrivesPage({
         initialDrives={data.collectingDrives}
         prefillSocietyId={query.societyId}
         prefillFlatId={query.flatId}
-        pollIntervalMs={POLL_INTERVAL_MS}
+        pollIntervalMs={pollIntervalMs}
       />
     );
   }
@@ -63,7 +75,7 @@ export default async function DrivesPage({
     return (
       <AdminDrivesView
         initialData={data}
-        pollIntervalMs={POLL_INTERVAL_MS}
+        pollIntervalMs={pollIntervalMs}
       />
     );
   }
@@ -76,13 +88,13 @@ export default async function DrivesPage({
     return (
       <WorkerDrivesView
         initialOpenDrives={openDrives}
-        pollIntervalMs={POLL_INTERVAL_MS}
+        pollIntervalMs={pollIntervalMs}
       />
     );
   }
 
   return (
-    <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md items-start">
+    <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md items-start">
       <h1 className="text-h1 font-bold text-primary">Society Drives</h1>
       <p className="text-body-md text-secondary">
         Drives are scoped to customers, society admins, and verified workers.

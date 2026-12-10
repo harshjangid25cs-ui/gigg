@@ -8,6 +8,9 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:all": "node ./scripts/dev-all.mjs",
+    "worker": "node ./wa-worker/src/server.js",
+    "worker:boot": "node ./wa-worker/src/pg-boot.js",
     "build": "next build --webpack",
     "start": "next start",
     "check": "node ./scripts/check.mjs",
@@ -21,9 +24,11 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1182.0",
     "@aws-sdk/s3-request-presigner": "^3.1182.0",
+    "@types/qrcode": "^1.5.6",
     "kysely": "^0.29.9",
     "next": "^16.4.6",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

@@ -1,17 +1,17 @@
 export type NavItem = {
   id: string;
-  label: "Home" | "Jobs" | "Drives" | "Messages" | "Profile";
+  label: "Jobs" | "Drives" | "Messages" | "Profile";
   href: string;
-  icon: "home" | "jobs" | "drives" | "messages" | "profile";
+  icon: "jobs" | "drives" | "messages" | "profile";
 };
 
 /**
- * Strict type constraint: navigation list is limited to exactly 5 items.
+ * Strict type constraint: primary navigation list is limited to 4 items
+ * ("Home" lives on the top-left Giggs wordmark).
  */
-export type NavConfig = readonly [NavItem, NavItem, NavItem, NavItem, NavItem];
+export type NavConfig = readonly [NavItem, NavItem, NavItem, NavItem];
 
 export const NAV_ITEMS: NavConfig = [
-  { id: "home", label: "Home", href: "/", icon: "home" },
   { id: "jobs", label: "Jobs", href: "/jobs", icon: "jobs" },
   { id: "drives", label: "Drives", href: "/drives", icon: "drives" },
   { id: "messages", label: "Messages", href: "/messages", icon: "messages" },
@@ -21,7 +21,7 @@ export const NAV_ITEMS: NavConfig = [
 export const APP_CONFIG = {
   appName: "Giggs",
   tagline: "Trusted Home Services",
-  maxNavItems: 5,
+  maxNavItems: 4,
 } as const;
 
 export type WaveConfig = {

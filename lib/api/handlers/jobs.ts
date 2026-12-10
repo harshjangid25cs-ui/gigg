@@ -7,7 +7,8 @@ import {
   type ActorContext,
   type AuthSessionVerifier,
 } from "@/lib/auth";
-import { ARRIVAL_OTP_CONFIG, DISPATCH_CONFIG } from "@/lib/config";
+import { ARRIVAL_OTP_CONFIG } from "@/lib/config";
+import { getAuthenticatedPlatformGates } from "@/lib/platform-settings";
 import { withActor, type DbClient } from "@/lib/db";
 import { getSessionSigningSecret } from "@/lib/env";
 import {
@@ -128,6 +129,7 @@ export type SafeJobRow = {
   cancel_reason: string | null;
   expires_at: Date | null;
   created_at: Date;
+  is_rework_assignment?: boolean;
 };
 
 export type SafePriceRevisionDto = {
@@ -161,12 +163,25 @@ export type SafeJobDisputeDto = {
   resolution: string | null;
 };
 
+export type SafeJobPaymentDto = {
+  id: string;
+  payment_method: string;
+  status: "pending" | "paid" | "failed" | "refunded";
+  total_amount: number;
+  upi_adjustment_amount: number;
+  utr_number: string | null;
+  payer_vpa: string | null;
+  upi_verification_status: string | null;
+  upi_rejection_reason: string | null;
+};
+
 export type SafeJobDto = ReturnType<typeof formatSafeJobPayload> & {
   visit_fee?: number;
   price_revision?: SafePriceRevisionDto | null;
   rating?: SafeJobRatingDto | null;
   warranty_claim?: SafeJobWarrantyClaimDto | null;
   dispute?: SafeJobDisputeDto | null;
+  latest_payment?: SafeJobPaymentDto | null;
   arrival_otp?: string | null;
   worker?: {
     id: string;
@@ -216,6 +231,7 @@ export function formatSafeJobPayload(row: SafeJobRow) {
     cancel_reason: row.cancel_reason,
     expires_at: toIsoOrNull(row.expires_at),
     created_at: toIsoOrNull(row.created_at),
+    is_rework_assignment: Boolean(row.is_rework_assignment),
   };
 }
 
@@ -277,10 +293,11 @@ export async function fetchSafeJobForActor(
     actor.role === "customer" &&
     jobRow.status === "open"
   ) {
+    const gates = await getAuthenticatedPlatformGates(trx);
     await sql`
       SELECT public.advance_wave(
         ${jobId}::uuid,
-        ${JSON.stringify(DISPATCH_CONFIG)}::jsonb
+        ${JSON.stringify(gates.dispatch_config)}::jsonb
       )
     `.execute(trx);
   }
@@ -411,6 +428,37 @@ export async function fetchSafeJobForActor(
           })
         : null;
 
+    const latestPaymentRow = await trx
+      .selectFrom("payments")
+      .select([
+        "id",
+        "payment_method",
+        "status",
+        "total_amount",
+        "upi_adjustment_amount",
+        "utr_number",
+        "payer_vpa",
+        "upi_verification_status",
+        "upi_rejection_reason",
+      ])
+      .where("job_id", "=", jobId)
+      .orderBy("attempt_number", "desc")
+      .executeTakeFirst();
+
+    const latest_payment: SafeJobPaymentDto | null = latestPaymentRow
+      ? {
+          id: latestPaymentRow.id,
+          payment_method: latestPaymentRow.payment_method,
+          status: latestPaymentRow.status,
+          total_amount: Number(latestPaymentRow.total_amount),
+          upi_adjustment_amount: Number(latestPaymentRow.upi_adjustment_amount ?? 0),
+          utr_number: latestPaymentRow.utr_number ?? null,
+          payer_vpa: latestPaymentRow.payer_vpa ?? null,
+          upi_verification_status: latestPaymentRow.upi_verification_status ?? null,
+          upi_rejection_reason: latestPaymentRow.upi_rejection_reason ?? null,
+        }
+      : null;
+
     return {
       ...base,
       ...(visit_fee !== undefined ? { visit_fee } : {}),
@@ -418,6 +466,7 @@ export async function fetchSafeJobForActor(
       rating,
       warranty_claim,
       dispute,
+      latest_payment,
       arrival_otp,
       worker,
     };
@@ -431,6 +480,8 @@ export async function fetchSafeJobForActor(
 
   return {
     ...base,
+    is_rework_assignment:
+      actor.role === "worker" && warranty_claim?.rework_worker_id === actor.userId,
     ...(visit_fee !== undefined ? { visit_fee } : {}),
     price_revision,
     rating,
@@ -460,7 +511,7 @@ export async function fetchJobsListForActor(
   const ownerPredicate =
     actor.role === "customer"
       ? sql`AND j.customer_id = ${actor.userId}::uuid`
-      : sql`AND j.worker_id = ${actor.userId}::uuid`;
+      : sql`AND (j.worker_id = ${actor.userId}::uuid OR wc.rework_worker_id = ${actor.userId}::uuid)`;
 
   const res = await sql<SafeJobRow>`
     SELECT
@@ -490,9 +541,11 @@ export async function fetchJobsListForActor(
       j.cancelled_at,
       j.cancel_reason,
       j.expires_at,
-      j.created_at
+      j.created_at,
+      (${actor.role === "worker"} AND wc.rework_worker_id = ${actor.userId}::uuid) AS is_rework_assignment
     FROM public.jobs j
     JOIN public.services s ON s.id = j.service_id
+    LEFT JOIN public.warranty_claims wc ON wc.job_id = j.id
     WHERE 1 = 1
       ${ownerPredicate}
       ${statusPredicate}
@@ -525,14 +578,6 @@ export function createPostJobHandler(deps: JobHandlerDeps = {}) {
       const body = await parseStrictJsonBody(createJobBodySchema, request);
 
       if (body.before_photo_path) {
-        if (deps.storage) {
-          await verifyUploadedObject({
-            objectKey: body.before_photo_path,
-            expectedJobId: "00000000-0000-0000-0000-000000000000",
-            expectedPurpose: "before_photo",
-            storage: deps.storage,
-          });
-        }
         throw new HttpApiError(
           422,
           "rule_violation",
@@ -559,6 +604,22 @@ export function createPostJobHandler(deps: JobHandlerDeps = {}) {
       const created = await withActor(
         actor,
         async (trx) => {
+          const gates = await getAuthenticatedPlatformGates(trx);
+          if (gates.maintenance_mode) {
+            throw new HttpApiError(
+              422,
+              "rule_violation",
+              "Platform maintenance mode is active; new bookings are paused"
+            );
+          }
+          if (!gates.bookings_enabled) {
+            throw new HttpApiError(
+              422,
+              "rule_violation",
+              "New bookings are currently disabled by company admin"
+            );
+          }
+
           const res = await sql<{
             id: string;
             status: JobStatus;
@@ -573,7 +634,7 @@ export function createPostJobHandler(deps: JobHandlerDeps = {}) {
               ${body.flat_id ?? null}::uuid,
               ${body.drive_id ?? null}::uuid,
               ${body.scheduled_for ?? null}::timestamptz,
-              ${JSON.stringify(DISPATCH_CONFIG)}::jsonb
+              ${JSON.stringify(gates.dispatch_config)}::jsonb
             )
           `.execute(trx);
 

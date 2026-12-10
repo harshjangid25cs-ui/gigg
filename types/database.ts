@@ -203,12 +203,20 @@ export interface Payments {
   gst_amount: Generated<Numeric>;
   id: Generated<string>;
   job_id: string;
+  payer_vpa: string | null;
+  payment_method: Generated<string>;
   platform_fee_bps: Generated<number>;
   platform_gross_fee: Numeric;
   platform_net_revenue: Generated<Numeric | null>;
   society_admin_commission: Generated<Numeric>;
   status: Generated<PaymentStatus>;
   total_amount: Numeric;
+  upi_adjustment_amount: Generated<Numeric>;
+  upi_rejection_reason: string | null;
+  upi_verification_status: string | null;
+  upi_verified_at: Timestamp | null;
+  upi_verified_by: string | null;
+  utr_number: string | null;
   warranty_hold_amount: Numeric;
   warranty_hold_bps: Generated<number>;
   worker_initial_payout: Numeric;
@@ -242,6 +250,35 @@ export interface Payouts {
   provider_ref: string | null;
   recipient_user_id: string;
   status: Generated<PayoutStatus>;
+}
+
+export interface PlatformSettings {
+  active_payment_gateway: Generated<string>;
+  announcement_banner: string | null;
+  app_name: Generated<string>;
+  bookings_enabled: Generated<boolean>;
+  city_name: Generated<string>;
+  default_society_commission_bps: Generated<number>;
+  dispatch_config: Generated<Json>;
+  drives_enabled: Generated<boolean>;
+  hero_badge_text: Generated<string>;
+  hero_subtitle: Generated<string>;
+  hero_title: Generated<string>;
+  id: Generated<number>;
+  maintenance_mode: Generated<boolean>;
+  merchant_payee_name: Generated<string>;
+  merchant_upi_vpa: Generated<string>;
+  platform_fee_bps: Generated<number>;
+  poll_interval_ms: Generated<number>;
+  tagline: Generated<string>;
+  updated_at: Generated<Timestamp>;
+  updated_by: string | null;
+  upi_adjustment_bps: Generated<number>;
+  upi_auto_confirm: Generated<boolean>;
+  wa_otp_template: string | null;
+  warranty_hold_bps: Generated<number>;
+  warranty_hours: Generated<number>;
+  worker_share_bps: Generated<number>;
 }
 
 export interface PriceRevisions {
@@ -361,6 +398,12 @@ export interface WarrantyHolds {
   status: Generated<HoldStatus>;
 }
 
+export interface WaSessionFiles {
+  content: string;
+  filename: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface WebhookEvents {
   event_type: string;
   external_event_id: string;
@@ -427,6 +470,7 @@ export interface DB {
   payments: Payments;
   payout_accounts: PayoutAccounts;
   payouts: Payouts;
+  platform_settings: PlatformSettings;
   price_revisions: PriceRevisions;
   public_profiles: PublicProfiles;
   ratings: Ratings;
@@ -437,6 +481,7 @@ export interface DB {
   society_drive_jobs: SocietyDriveJobs;
   society_members: SocietyMembers;
   users: Users;
+  wa_session_files: WaSessionFiles;
   warranty_claims: WarrantyClaims;
   warranty_holds: WarrantyHolds;
   webhook_events: WebhookEvents;

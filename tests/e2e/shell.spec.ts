@@ -317,17 +317,20 @@ test.describe("Token Computed-Style Verification", () => {
         height: s.height,
       };
     });
-    // #c2410c = rgb(194, 65, 12)
-    expect(backgroundColor).toBe("rgb(194, 65, 12)");
+    // #09090b = rgb(9, 9, 11)
+    expect(backgroundColor).toBe("rgb(9, 9, 11)");
     // #ffffff = rgb(255, 255, 255)
     expect(color).toBe("rgb(255, 255, 255)");
     expect(height).toBe("48px");
   });
 
-  test("nav label size is 12px", async ({ page }) => {
+  test("nav label size is 12px and mobile bottom nav has 4 items", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto("/styleguide");
     await page.waitForLoadState("domcontentloaded");
+
+    const navLinks = page.locator('nav[aria-label="Mobile Bottom Navigation"] a');
+    await expect(navLinks).toHaveCount(4);
 
     const navLabel = page.locator('nav[aria-label="Mobile Bottom Navigation"] a span.text-label-sm').first();
     const fontSize = await navLabel.evaluate((el) => window.getComputedStyle(el).fontSize);
@@ -350,6 +353,36 @@ test.describe("Axe Accessibility & Screenshot Capture", () => {
     );
 
     expect(severeViolations).toEqual([]);
+  });
+
+  test("Axe audit on / at 360px and 1280px has zero overflow or severe violations", async ({ page }) => {
+    for (const vp of [
+      { width: 320, height: 568, checkAxe: false },
+      { width: 360, height: 640, checkAxe: true },
+      { width: 1280, height: 800, checkAxe: true },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto("/");
+      await page.waitForLoadState("domcontentloaded");
+
+      await expect(page.locator('header a[aria-label="Giggs Home"]')).toBeVisible();
+
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+      if (vp.checkAxe) {
+        const axeResults = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze();
+        const severeViolations = axeResults.violations.filter(
+          (v) => v.impact === "serious" || v.impact === "critical"
+        );
+        expect(severeViolations).toEqual([]);
+      }
+    }
   });
 
   test("Axe audit on /styleguide at 1280px has zero serious or critical violations", async ({ page }) => {

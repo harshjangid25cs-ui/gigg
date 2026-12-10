@@ -6,6 +6,8 @@ export type SendOtpInput = {
   phoneDigits10: string;
   code: string;
   name?: string | null;
+  appName?: string | null;
+  template?: string | null;
 };
 
 export interface OtpTransportProvider {
@@ -20,11 +22,35 @@ export class OtpDeliveryError extends Error {
   }
 }
 
-export function formatWhatsAppOtpMessage(code: string, name?: string | null): string {
+export class OtpTransportUnavailableError extends Error {
+  constructor(
+    message = "WhatsApp OTP delivery service is not configured (WA_WORKER_URL / WA_WORKER_SECRET missing)"
+  ) {
+    super(message);
+    this.name = "OtpTransportUnavailableError";
+  }
+}
+
+export function formatWhatsAppOtpMessage(
+  code: string,
+  name?: string | null,
+  options?: { appName?: string | null; template?: string | null }
+): string {
   const ttlMinutes = Math.round(LOGIN_OTP_CONFIG.ttlSeconds / 60);
+  const appName = options?.appName?.trim() || "Giggs";
+  const customTemplate = options?.template?.trim();
+
+  if (customTemplate) {
+    return customTemplate
+      .replace(/\{\{app_name\}\}/g, appName)
+      .replace(/\{\{code\}\}/g, code)
+      .replace(/\{\{ttl_minutes\}\}/g, String(ttlMinutes))
+      .replace(/\{\{name\}\}/g, name?.trim() || "there");
+  }
+
   const greeting = name ? `Hello ${name}, ` : "";
   return (
-    `Giggs Verification Code\n\n` +
+    `${appName} Verification Code\n\n` +
     `${greeting}your one-time login code is: ${code}\n` +
     `Valid for ${ttlMinutes} minutes. Do not share this code with anyone.`
   );
@@ -51,7 +77,10 @@ export class WhatsAppWorkerOtpProvider implements OtpTransportProvider {
       },
       body: JSON.stringify({
         to: input.phoneDigits10,
-        text: formatWhatsAppOtpMessage(input.code, input.name),
+        text: formatWhatsAppOtpMessage(input.code, input.name, {
+          appName: input.appName,
+          template: input.template,
+        }),
       }),
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",
@@ -66,7 +95,8 @@ export class WhatsAppWorkerOtpProvider implements OtpTransportProvider {
 }
 
 /**
- * Offline / CI test transport used when `WA_WORKER_URL` is unset or explicitly injected in tests.
+ * Offline / CI test transport allowed ONLY under `NODE_ENV === "test"`
+ * or explicit non-production `ALLOW_OFFLINE_OTP_DEV === "true"`.
  * Never returns plaintext OTPs in HTTP responses.
  */
 export class OfflineTestOtpProvider implements OtpTransportProvider {
@@ -91,5 +121,21 @@ export function createDefaultOtpProvider(
   if (workerEnv) {
     return new WhatsAppWorkerOtpProvider(workerEnv);
   }
-  return new OfflineTestOtpProvider();
+
+  const nodeEnv = envSource.NODE_ENV ?? process.env.NODE_ENV;
+  const allowDevOffline =
+    (envSource.ALLOW_OFFLINE_OTP_DEV ?? process.env.ALLOW_OFFLINE_OTP_DEV) ===
+    "true";
+
+  if (nodeEnv === "production") {
+    throw new OtpTransportUnavailableError(
+      "WhatsApp OTP transport must be configured in production"
+    );
+  }
+
+  if (nodeEnv === "test" || allowDevOffline) {
+    return new OfflineTestOtpProvider();
+  }
+
+  throw new OtpTransportUnavailableError();
 }

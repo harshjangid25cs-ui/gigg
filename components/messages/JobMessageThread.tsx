@@ -341,117 +341,146 @@ export function JobMessageThread({
   const isClosed = channelClosedAt !== null || !canSend;
 
   return (
-    <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-      <div className="flex flex-wrap items-center justify-between gap-sm border-b-[1px] border-border pb-md">
+    <section className="rounded-lg bg-surface border border-border overflow-hidden flex flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-sm bg-subtle border-b border-border p-md md:px-lg">
         <div>
           <div className="flex items-center gap-xs">
-            <MessagesIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0 text-tertiary" aria-hidden="true" />
+            <MessagesIcon
+              className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0 text-primary"
+              aria-hidden="true"
+            />
             <h2 className="text-h2 font-semibold text-primary">{jobTitle}</h2>
           </div>
-          <p className="text-body-sm text-secondary mt-xs">
+          <p className="text-body-sm text-secondary mt-xs tabular-nums">
             Box {boxCode} · Ephemeral in-app chat (no phone numbers shared)
           </p>
         </div>
 
         <Link
           href={detailHref}
-          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full sm:w-auto"
+          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-neutral transition-colors w-full sm:w-auto"
         >
           View Job Details
         </Link>
       </div>
 
-      {loadError ? (
-        <div
-          role="alert"
-          className="rounded-md bg-warning-container text-on-warning-container p-sm border-[1px] border-border text-body-sm font-semibold flex items-center gap-xs"
-        >
-          <AlertIcon aria-hidden="true" />
-          <span>{loadError}</span>
-        </div>
-      ) : null}
+      <div className="p-md md:p-lg flex flex-col gap-md">
+        {loadError ? (
+          <div
+            role="alert"
+            className="rounded-md bg-warning-container text-on-warning-container p-sm border border-warning text-body-sm font-semibold flex items-center gap-xs"
+          >
+            <AlertIcon aria-hidden="true" />
+            <span>{loadError}</span>
+          </div>
+        ) : null}
 
-      {loading ? (
-        <div className="flex flex-col gap-sm py-md" aria-busy="true">
-          <div className="h-[var(--spacing-tap-min)] rounded-md bg-neutral border-[1px] border-border" />
-          <div className="h-[var(--spacing-tap-min)] rounded-md bg-neutral border-[1px] border-border" />
-        </div>
-      ) : messages.length === 0 ? (
-        <div className="rounded-md bg-neutral p-md border-[1px] border-border">
-          <p className="text-body-md text-secondary">
-            No messages yet. Coordinate arrival timing or parts questions here.
-          </p>
-        </div>
-      ) : (
-        <ul
-          data-testid="job-messages-list"
-          className="flex flex-col gap-sm list-none p-0 m-0"
-        >
-          {messages.map((msg) => {
-            const isOwn = msg.sender_id === currentUserId;
-            const previewUrl = msg.attachment_path
-              ? signedUrls[msg.attachment_path]
-              : undefined;
+        {loading ? (
+          <div className="flex flex-col gap-sm py-md" aria-busy="true">
+            <div className="h-[var(--spacing-tap-min)] rounded-md bg-subtle border border-border" />
+            <div className="h-[var(--spacing-tap-min)] rounded-md bg-subtle border border-border" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="rounded-md bg-subtle p-md border border-border">
+            <p className="text-body-md text-secondary">
+              No messages yet. Coordinate arrival timing or parts questions here.
+            </p>
+          </div>
+        ) : (
+          <ul
+            data-testid="job-messages-list"
+            className="flex flex-col gap-sm list-none p-0 m-0"
+          >
+            {messages.map((msg) => {
+              const isOwn = msg.sender_id === currentUserId;
+              const previewUrl = msg.attachment_path
+                ? signedUrls[msg.attachment_path]
+                : undefined;
 
-            return (
-              <li
-                key={msg.id}
-                className={`rounded-md p-md border-[1px] border-border flex flex-col gap-xs ${
-                  isOwn ? "bg-surface" : "bg-neutral"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-xs">
-                  <span className="text-label-sm font-semibold text-primary">
-                    {isOwn ? "You" : msg.sender_name}
-                  </span>
-                  <span className="text-label-sm text-secondary">
-                    {formatMessageTime(msg.created_at)}
-                  </span>
-                </div>
+              return (
+                <li
+                  key={msg.id}
+                  className={`flex flex-col ${
+                    isOwn ? "items-end" : "items-start"
+                  }`}
+                >
+                  <div
+                    className={`w-full max-w-[var(--prose-max-width)] rounded-lg p-md border flex flex-col gap-xs ${
+                      isOwn
+                        ? "bg-primary text-on-primary border-primary"
+                        : "bg-surface text-primary border-border"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-xs">
+                      <span
+                        className={`text-label-sm font-semibold ${
+                          isOwn ? "text-on-primary" : "text-primary"
+                        }`}
+                      >
+                        {isOwn ? "You" : msg.sender_name}
+                      </span>
+                      <span
+                        className={`text-label-sm tabular-nums ${
+                          isOwn ? "text-on-primary" : "text-secondary"
+                        }`}
+                      >
+                        {formatMessageTime(msg.created_at)}
+                      </span>
+                    </div>
 
-                {msg.body ? (
-                  <p className="text-body-md text-primary whitespace-pre-wrap break-words">
-                    {msg.body}
-                  </p>
-                ) : null}
+                    {msg.body ? (
+                      <p
+                        className={`text-body-md whitespace-pre-wrap break-words ${
+                          isOwn ? "text-on-primary" : "text-primary"
+                        }`}
+                      >
+                        {msg.body}
+                      </p>
+                    ) : null}
 
-                {msg.attachment_path ? (
-                  previewUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={previewUrl}
-                      alt={`Attachment from ${msg.sender_name}`}
-                      width={480}
-                      height={320}
-                      loading="lazy"
-                      className="rounded-sm border-[1px] border-border w-full h-auto mt-xs"
-                    />
-                  ) : (
-                    <span className="text-body-sm text-secondary">
-                      Loading attachment preview...
-                    </span>
-                  )
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    {msg.attachment_path ? (
+                      previewUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={previewUrl}
+                          alt={`Attachment from ${msg.sender_name}`}
+                          width={480}
+                          height={320}
+                          loading="lazy"
+                          className="rounded-sm border border-border w-full h-auto mt-xs bg-surface"
+                        />
+                      ) : (
+                        <span
+                          className={`text-body-sm ${
+                            isOwn ? "text-on-primary" : "text-secondary"
+                          }`}
+                        >
+                          Loading attachment preview...
+                        </span>
+                      )
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
       {isClosed ? (
         <div
           data-testid="channel-closed-banner"
-          className="rounded-md bg-neutral p-md border-[1px] border-border flex items-center gap-sm text-secondary"
+          className="bg-subtle p-md md:px-lg border-t border-border flex items-center gap-sm text-secondary"
         >
           <ShieldIcon aria-hidden="true" />
           <p className="text-body-sm font-semibold">
-            Channel closed — message history remains readable for dispute & warranty records.
+            Channel closed — message history remains readable for dispute &amp; warranty records.
           </p>
         </div>
       ) : (
         <form
           onSubmit={(e) => void handleSendMessage(e)}
-          className="flex flex-col gap-md border-t-[1px] border-border pt-md"
+          className="flex flex-col gap-md bg-subtle border-t border-border p-md md:px-lg"
         >
           <div className="flex flex-col gap-xs">
             <label
@@ -466,7 +495,8 @@ export function JobMessageThread({
               value={bodyInput}
               onChange={(e) => setBodyInput(e.target.value)}
               maxLength={2000}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+              placeholder="Share arrival notes, gate code, or repair details..."
+              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md placeholder:text-secondary"
             />
           </div>
 
@@ -483,14 +513,14 @@ export function JobMessageThread({
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleFileChange}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
             />
           </div>
 
           {sendError ? (
             <div
               role="alert"
-              className="rounded-md bg-danger-container text-on-danger-container p-sm border-[1px] border-danger text-body-sm font-semibold flex items-center gap-xs"
+              className="rounded-md bg-danger-container text-on-danger-container p-sm border border-danger text-body-sm font-semibold flex items-center gap-xs"
             >
               <AlertIcon aria-hidden="true" />
               <span>{sendError}</span>

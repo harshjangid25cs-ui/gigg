@@ -2,18 +2,19 @@ import React from "react";
 import {
   AlertIcon,
   CheckIcon,
+  DrivesIcon,
   JobsIcon,
   ShieldIcon,
 } from "@/components/shell/Icons";
 import type { JobStatus } from "@/types/database";
 
-type BadgeVariant = "success" | "verified" | "warning" | "danger" | "neutral";
+type BadgeVariant = "success" | "verified" | "warning" | "danger" | "neutral" | "brand";
 
 const STATUS_META: Record<
   JobStatus,
   { label: string; variant: BadgeVariant }
 > = {
-  queued_for_drive: { label: "Queued for drive", variant: "warning" },
+  queued_for_drive: { label: "Queued for drive", variant: "brand" },
   open: { label: "Searching for worker", variant: "warning" },
   auto_assigned: { label: "Assigned", variant: "success" },
   assigned: { label: "Worker assigned", variant: "success" },
@@ -36,15 +37,17 @@ const STATUS_META: Record<
 function variantClasses(variant: BadgeVariant): string {
   switch (variant) {
     case "success":
-      return "bg-success-container text-on-success-container";
+      return "bg-success-container text-on-success-container border border-success";
     case "verified":
-      return "bg-success text-on-success";
+      return "bg-success text-on-success border border-success";
+    case "brand":
+      return "bg-brand-container text-on-brand-container border border-brand";
     case "warning":
-      return "bg-warning-container text-on-warning-container";
+      return "bg-warning-container text-on-warning-container border border-warning";
     case "danger":
-      return "bg-danger-container text-on-danger-container";
+      return "bg-danger-container text-on-danger-container border border-danger";
     case "neutral":
-      return "bg-disabled text-on-disabled";
+      return "bg-neutral text-secondary border border-border";
   }
 }
 
@@ -54,6 +57,8 @@ function renderStatusIcon(variant: BadgeVariant) {
       return <ShieldIcon aria-hidden="true" />;
     case "success":
       return <CheckIcon aria-hidden="true" />;
+    case "brand":
+      return <DrivesIcon aria-hidden="true" />;
     case "warning":
       return <JobsIcon aria-hidden="true" />;
     case "danger":

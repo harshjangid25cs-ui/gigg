@@ -417,6 +417,14 @@ Table payments {
   platform_net_revenue decimal(10,2) [note: 'Postgres GENERATED ALWAYS AS (platform_gross_fee - gateway_fee - gst_amount - society_admin_commission) STORED']
   gateway_order_id varchar [unique, note: 'Gateway order identifier for correlating checkout and webhooks']
   gateway_txn_id varchar [unique, note: 'Prevents duplicate crediting']
+  payment_method varchar [not null, default: 'razorpay', note: 'razorpay | direct_upi_utr']
+  upi_adjustment_amount decimal(10,2) [not null, default: 0, note: 'Server-computed UPI discount (<0) or surcharge (>0) included in total_amount']
+  utr_number varchar(12) [note: 'Partial unique index when utr_number IS NOT NULL AND upi_verification_status != rejected']
+  payer_vpa varchar(120)
+  upi_verification_status varchar(24) [note: 'pending_verification | verified | rejected']
+  upi_verified_by uuid [ref: > users.id]
+  upi_verified_at timestamptz
+  upi_rejection_reason text
   status payment_status [not null, default: 'pending']
   created_at timestamptz [default: `now()`]
 
@@ -553,4 +561,41 @@ Table ratings {
   score int [not null, note: 'CHECK (score BETWEEN 1 AND 5)']
   comment text
   created_at timestamptz [default: `now()`]
+}
+
+// ==================== PLATFORM SETTINGS ====================
+
+Table platform_settings {
+  id int [pk, default: 1, note: 'CHECK (id = 1); singleton live webapp and business config']
+  app_name varchar [not null, default: 'Giggs']
+  tagline varchar [not null, default: 'Trusted Home Services']
+  city_name varchar [not null, default: 'Jaipur']
+  hero_badge_text varchar [not null, default: 'On-Demand & Society Drives']
+  hero_title varchar [not null, default: 'Trusted home repairs, verified at your door']
+  hero_subtitle text [not null, default: 'Book background-checked plumbers, electricians, and carpenters across Jaipur with live arrival OTP verification and a 48-hour warranty reserve.']
+  announcement_banner text
+  maintenance_mode boolean [not null, default: false]
+  bookings_enabled boolean [not null, default: true]
+  drives_enabled boolean [not null, default: true]
+  poll_interval_ms int [not null, default: 3000, note: 'CHECK (poll_interval_ms BETWEEN 1000 AND 60000)']
+  dispatch_config jsonb [not null, note: 'Live wave dispatch config matching DISPATCH_CONFIG schema']
+  worker_share_bps int [not null, default: 8000]
+  warranty_hold_bps int [not null, default: 800]
+  platform_fee_bps int [not null, default: 1200, note: 'CHECK (worker_share_bps + warranty_hold_bps + platform_fee_bps = 10000)']
+  default_society_commission_bps int [not null, default: 200, note: 'CHECK (default_society_commission_bps >= 0 AND default_society_commission_bps <= platform_fee_bps)']
+  warranty_hours int [not null, default: 48, note: 'CHECK (warranty_hours BETWEEN 1 AND 720)']
+  wa_otp_template text [note: 'Optional custom WhatsApp OTP template supporting {{app_name}}, {{code}}, {{ttl_minutes}}, {{name}}']
+  merchant_upi_vpa varchar(120) [not null, default: 'giggs@okaxis', note: 'Merchant UPI VPA displayed on customer QR checkout']
+  merchant_payee_name varchar(120) [not null, default: 'Giggs Home Services', note: 'Merchant Payee Name encoded into NPCI upi://pay URIs']
+  active_payment_gateway varchar(24) [not null, default: 'auto', note: 'auto | direct_upi_utr | razorpay']
+  upi_auto_confirm boolean [not null, default: false, note: 'Fail-closed enforced false: Direct UPI UTR submissions require manual admin or bank verification before settlement']
+  upi_adjustment_bps int [not null, default: 0, note: 'CHECK (upi_adjustment_bps BETWEEN -5000 AND 5000); server-computed UPI discount/surcharge basis points']
+  updated_by uuid
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table wa_session_files {
+  filename text [pk, note: 'Server-only WhatsApp worker session file path (POSIX relative); zero giggs_app access']
+  content text [not null, note: 'Base64-encoded session file payload']
+  updated_at timestamptz [not null, default: `now()`]
 }

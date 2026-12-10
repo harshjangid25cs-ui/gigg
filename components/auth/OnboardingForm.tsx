@@ -54,12 +54,15 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
   }
 
   return (
-    <section className="w-full max-w-[var(--dialog-max-width)] mx-auto rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-      <div>
+    <section className="w-full max-w-[var(--dialog-max-width)] mx-auto rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
+      <div className="flex flex-col gap-xs">
+        <span className="text-label-sm font-semibold uppercase text-secondary">
+          Account Setup
+        </span>
         <h1 className="text-h1 md:text-h1-lg font-bold text-primary">
           Complete your profile
         </h1>
-        <p className="text-body-md text-secondary mt-xs">
+        <p className="text-body-md text-secondary">
           Tell us your name and how you want to use Giggs.
         </p>
       </div>
@@ -67,7 +70,7 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-md bg-danger-container text-on-danger-container p-md border-[1px] border-danger text-body-sm font-semibold flex items-center gap-xs"
+          className="rounded-md bg-danger-container text-on-danger-container p-md border border-danger text-body-sm font-semibold flex items-center gap-xs"
         >
           <AlertIcon aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -93,7 +96,7 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="e.g. Aarav Verma"
-            className="min-h-tap-min w-full rounded-md bg-surface text-primary border-[1px] border-border px-md py-sm text-body-md"
+            className="min-h-tap-min w-full rounded-md bg-surface text-primary border border-border px-md py-sm text-body-md placeholder:text-secondary"
           />
         </div>
 
@@ -124,10 +127,10 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setRole(option.id)}
-                className={`min-h-tap-min w-full text-left rounded-md p-md border-[1px] flex items-start justify-between gap-sm transition-colors ${
+                className={`min-h-tap-min w-full text-left rounded-md p-md border flex items-start justify-between gap-sm transition-colors ${
                   selected
-                    ? "bg-neutral border-tertiary"
-                    : "bg-surface border-border hover:bg-neutral"
+                    ? "bg-subtle border-primary"
+                    : "bg-surface border-border hover:bg-subtle"
                 }`}
               >
                 <span className="flex flex-col gap-xs">
@@ -139,7 +142,7 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
                   </span>
                 </span>
                 {selected ? (
-                  <span className="rounded-full bg-success-container text-on-success-container px-sm py-xs text-label-sm font-semibold inline-flex items-center gap-xs shrink-0">
+                  <span className="rounded-full bg-primary text-on-primary px-sm py-xs text-label-sm font-semibold inline-flex items-center gap-xs shrink-0">
                     <CheckIcon aria-hidden="true" />
                     <span>Selected</span>
                   </span>
@@ -152,7 +155,7 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
         <button
           type="submit"
           disabled={busy}
-          className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full md:w-auto transition-colors ${
+          className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full transition-colors ${
             busy
               ? "bg-disabled text-on-disabled cursor-not-allowed"
               : "bg-tertiary text-on-tertiary hover:bg-tertiary-container"

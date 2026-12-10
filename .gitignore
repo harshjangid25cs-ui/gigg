@@ -1,5 +1,7 @@
 .neon
 node_modules/
+wa-worker/node_modules/
+wa-worker/data/
 .next/
 dist/
 coverage/

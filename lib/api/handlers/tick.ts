@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "kysely";
-import { DISPATCH_CONFIG } from "@/lib/config";
 import { withSystem, type DbClient } from "@/lib/db";
+import { getSystemRuntimeSettingsFromTrx } from "@/lib/platform-settings";
 import { assertCronAuthorized } from "@/lib/api/cron-auth";
 import { apiErrorResponse } from "@/lib/api/errors";
 import type { PaymentGateway } from "@/lib/payments/gateway";
@@ -25,10 +25,11 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
       assertCronAuthorized(request, deps.envSource);
 
       const offersCreated = await withSystem(async (trx) => {
+        const runtime = await getSystemRuntimeSettingsFromTrx(trx);
         const res = await sql<{ offers_created: number }>`
           SELECT public.advance_wave(
             NULL::uuid,
-            ${JSON.stringify(DISPATCH_CONFIG)}::jsonb
+            ${JSON.stringify(runtime.dispatch_config)}::jsonb
           ) AS offers_created
         `.execute(trx);
         return res.rows[0]?.offers_created ?? 0;

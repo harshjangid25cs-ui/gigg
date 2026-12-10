@@ -1,0 +1,23 @@
+{
+  "name": "giggs-wa-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "start:boot": "node src/pg-boot.js"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "berryprotocol": "0.1.10",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "protobufjs@8.8.1": true,
+    "protobufjs@7.6.6": true
+  }
+}

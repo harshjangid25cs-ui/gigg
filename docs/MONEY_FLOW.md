@@ -12,8 +12,15 @@ Basis points are snapshotted on the `payments` row at creation (`worker_share_bp
 - `warranty_holds.amount` must equal `payments.warranty_hold_amount`.
 - The split applies to the visit fee too when a revised quote is rejected.
 
-## Agreed price
-`total_amount` = `jobs.final_price` if set, else `jobs.base_price`. `final_price` becomes the approved `proposed_amount` (the new total, not a delta) or the service `visit_fee` on rejection. Amounts are never read from a request.
+## Agreed price & Direct UPI QR adjustments
+`base_job_amount` = `jobs.final_price` if set, else `jobs.base_price`. `final_price` becomes the approved `proposed_amount` (the new total, not a delta), the service `visit_fee` on rejection, or a pre-payment admin price adjustment set by `super_admin` via `admin_set_job_price()`. Amounts are never read from a customer payment request.
+
+For `direct_upi_utr` payments, the server computes:
+- `upi_adjustment_amount = round_half_up(base_job_amount * platform_settings.upi_adjustment_bps / 10000)` (negative = discount, positive = surcharge; clamped so payable stays strictly positive).
+- `total_amount = base_job_amount + upi_adjustment_amount`, encoded into the NPCI `upi://pay` QR (`am=<rupees_2dp>`) and persisted on `payments.total_amount`.
+- `compute_payment_split()` runs on that `total_amount` so `worker_initial_payout + warranty_hold_amount + platform_gross_fee = total_amount` remains exact.
+
+All `direct_upi_utr` UTR submissions remain strictly `'pending'` (`upi_verification_status = 'pending_verification'`) on `work_completed` with zero `warranty_holds` or `payouts` until `super_admin` confirms the bank credit via `admin_verify_upi_payment('verified')` (or a signed payment webhook reconciles it). When `super_admin` rejects a submitted Direct UPI UTR (`admin_verify_upi_payment('rejected')`), `payments.status` becomes `'failed'` and the job transitions to `payment_failed` (any un-disbursed queued payouts/held holds on historical rows are cleared).
 
 ## Worked examples (use these as unit tests)
 | Total | Hold (8%) | Platform (12%) | Worker |

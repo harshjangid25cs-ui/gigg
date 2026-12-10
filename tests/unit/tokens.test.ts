@@ -14,9 +14,12 @@ describe("Design Token Generation", () => {
   it("app/tokens.css contains key tokens from DESIGN.md", () => {
     const cssContent = fs.readFileSync(tokensCssPath, "utf8");
     expect(cssContent).toContain("@theme");
-    expect(cssContent).toContain("--color-primary: #0f172a");
-    expect(cssContent).toContain("--color-tertiary: #c2410c");
+    expect(cssContent).toContain("--color-primary: #09090b");
+    expect(cssContent).toContain("--color-tertiary: #09090b");
+    expect(cssContent).toContain("--color-brand: #4f46e5");
     expect(cssContent).toContain("--color-surface: #ffffff");
+    expect(cssContent).toContain("--radius-md: 10px");
+    expect(cssContent).toContain("--radius-lg: 14px");
     expect(cssContent).toContain("--spacing-tap-min: 48px");
   });
 

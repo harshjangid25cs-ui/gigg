@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { Inter } from "next/font/google";
 import { AppShell } from "@/components/shell/AppShell";
+import { getPublicPlatformSettings } from "@/lib/platform-settings";
 import "./globals.css";
 
-const inter = localFont({
-  src: "./fonts/InterVariable.woff2",
+export const dynamic = "force-dynamic";
+
+const inter = Inter({
+  subsets: ["latin"],
   display: "swap",
   fallback: ["Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", "sans-serif"],
   variable: "--font-inter",
@@ -21,15 +24,17 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const settings = await getPublicPlatformSettings();
+
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased min-h-[100dvh]">
-        <AppShell>{children}</AppShell>
+        <AppShell settings={settings}>{children}</AppShell>
       </body>
     </html>
   );

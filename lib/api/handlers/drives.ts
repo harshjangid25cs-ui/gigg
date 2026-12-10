@@ -7,6 +7,7 @@ import {
   type AuthSessionVerifier,
 } from "@/lib/auth";
 import { withActor, type DbClient } from "@/lib/db";
+import { getAuthenticatedPlatformGates } from "@/lib/platform-settings";
 import { getSessionSigningSecret } from "@/lib/env";
 import { deriveArrivalOtp, hashArrivalOtpSha256 } from "@/lib/otp";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
@@ -174,6 +175,22 @@ export function createCreateDriveHandler(deps: DriveHandlerDeps = {}) {
       const created = await withActor(
         actor,
         async (trx) => {
+          const gates = await getAuthenticatedPlatformGates(trx);
+          if (gates.maintenance_mode) {
+            throw new HttpApiError(
+              422,
+              "rule_violation",
+              "Platform maintenance mode is active; new drives are paused"
+            );
+          }
+          if (!gates.drives_enabled) {
+            throw new HttpApiError(
+              422,
+              "rule_violation",
+              "Society drives are currently disabled by company admin"
+            );
+          }
+
           const res = await sql<{
             drive_id: string;
             share_link_token: string;

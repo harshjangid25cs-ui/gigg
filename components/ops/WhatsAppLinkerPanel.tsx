@@ -11,7 +11,11 @@ function statusBadgeStyle(status: string): string {
   if (status === "CONNECTED") {
     return "bg-success text-on-success";
   }
-  if (status === "QR_READY" || status === "PAIRING_CODE_READY" || status === "CONNECTING") {
+  if (
+    status === "QR_READY" ||
+    status === "PAIRING_CODE_READY" ||
+    status === "CONNECTING"
+  ) {
     return "bg-warning-container text-on-warning-container";
   }
   return "bg-danger-container text-on-danger-container";
@@ -26,63 +30,80 @@ export function WhatsAppLinkerPanel() {
 
   const [pairingPhone, setPairingPhone] = useState("");
   const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
   const [testPhone, setTestPhone] = useState("");
-  const [testText, setTestText] = useState("Giggs WhatsApp OTP worker health check.");
+  const [testText, setTestText] = useState(
+    "Giggs WhatsApp OTP worker health check."
+  );
   const [confirmUnlinkOpen, setConfirmUnlinkOpen] = useState(false);
 
-  const parseStatusResponse = useCallback(async (res: Response): Promise<{ ok: true; state: OpsWhatsappStateDto } | { ok: false; error: string }> => {
-    const raw = (await res.json().catch(() => ({}))) as Partial<OpsWhatsappStateDto> & {
-      error?: unknown;
-    };
-    if (!res.ok) {
-      const errObj =
-        typeof raw.error === "object" && raw.error !== null
-          ? (raw.error as { message?: string })
-          : null;
-      return {
-        ok: false,
-        error:
-          typeof raw.error === "string"
-            ? raw.error
-            : errObj?.message ?? "Failed to read WhatsApp worker status.",
+  const parseStatusResponse = useCallback(
+    async (
+      res: Response
+    ): Promise<
+      { ok: true; state: OpsWhatsappStateDto } | { ok: false; error: string }
+    > => {
+      const raw = (await res.json().catch(() => ({}))) as Partial<OpsWhatsappStateDto> & {
+        error?: unknown;
       };
-    }
-    return {
-      ok: true,
-      state: {
-        state: raw.state ?? "offline",
-        workerOnline: Boolean(raw.workerOnline),
-        status: raw.status ?? "OFFLINE",
-        phone: raw.phone ?? null,
-        qrDataUrl: raw.qrDataUrl ?? null,
-        pairingCode: raw.pairingCode ?? null,
-        ...(typeof raw.error === "string" ? { error: raw.error } : {}),
-      },
-    };
-  }, []);
+      if (!res.ok) {
+        const errObj =
+          typeof raw.error === "object" && raw.error !== null
+            ? (raw.error as { message?: string })
+            : null;
+        return {
+          ok: false,
+          error:
+            typeof raw.error === "string"
+              ? raw.error
+              : errObj?.message ?? "Failed to read WhatsApp worker status.",
+        };
+      }
+      return {
+        ok: true,
+        state: {
+          state: raw.state ?? "offline",
+          workerOnline: Boolean(raw.workerOnline),
+          workerUrl: raw.workerUrl ?? null,
+          status: raw.status ?? "OFFLINE",
+          phone: raw.phone ?? null,
+          qrDataUrl: raw.qrDataUrl ?? null,
+          pairingCode: raw.pairingCode ?? null,
+          ...(typeof raw.error === "string" ? { error: raw.error } : {}),
+        },
+      };
+    },
+    []
+  );
 
-  const fetchWorkerStatus = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
-    try {
-      const res = await fetch("/api/ops/whatsapp", {
-        method: "GET",
-        cache: "no-store",
-      });
-      const parsed = await parseStatusResponse(res);
-      if (!parsed.ok) {
-        setErrorMsg(parsed.error);
-        return;
+  const fetchWorkerStatus = useCallback(
+    async (quiet = false) => {
+      if (!quiet) setLoading(true);
+      try {
+        const res = await fetch("/api/ops/whatsapp", {
+          method: "GET",
+          cache: "no-store",
+        });
+        const parsed = await parseStatusResponse(res);
+        if (!parsed.ok) {
+          setErrorMsg(parsed.error);
+          return;
+        }
+        setState(parsed.state);
+        if (parsed.state.pairingCode) {
+          setPairingCode(parsed.state.pairingCode);
+        } else if (parsed.state.status === "CONNECTED") {
+          setPairingCode(null);
+        }
+      } catch {
+        setErrorMsg("Unable to reach Giggs server while checking worker status.");
+      } finally {
+        if (!quiet) setLoading(false);
       }
-      setState(parsed.state);
-      if (parsed.state.pairingCode) {
-        setPairingCode(parsed.state.pairingCode);
-      }
-    } catch {
-      setErrorMsg("Unable to reach Giggs server while checking worker status.");
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }, [parseStatusResponse]);
+    },
+    [parseStatusResponse]
+  );
 
   useEffect(() => {
     let active = true;
@@ -100,6 +121,8 @@ export function WhatsAppLinkerPanel() {
         setState(parsed.state);
         if (parsed.state.pairingCode) {
           setPairingCode(parsed.state.pairingCode);
+        } else if (parsed.state.status === "CONNECTED") {
+          setPairingCode(null);
         }
       })
       .catch(() => {
@@ -117,6 +140,18 @@ export function WhatsAppLinkerPanel() {
       active = false;
     };
   }, [parseStatusResponse]);
+
+  useEffect(() => {
+    const isTransitional =
+      state?.status === "QR_READY" ||
+      state?.status === "PAIRING_CODE_READY" ||
+      state?.status === "CONNECTING";
+    const intervalMs = isTransitional ? 2500 : 10000;
+    const timer = setInterval(() => {
+      void fetchWorkerStatus(true);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [fetchWorkerStatus, state?.status]);
 
   async function handleGenerateQr() {
     if (busy) return;
@@ -138,15 +173,19 @@ export function WhatsAppLinkerPanel() {
         setErrorMsg(data.error?.message ?? "Could not generate WhatsApp QR code.");
         return;
       }
+      setPairingCode(null);
       setState((prev) => ({
         state: "online",
         workerOnline: true,
+        workerUrl: prev?.workerUrl ?? null,
         status: "QR_READY",
-        phone: prev?.phone ?? null,
+        phone: null,
         qrDataUrl: data.qrDataUrl ?? null,
         pairingCode: null,
       }));
-      setSuccessMsg("WhatsApp QR code ready. Scan from Linked Devices on your sender phone.");
+      setSuccessMsg(
+        "WhatsApp QR code ready. Scan from Linked Devices on your sender phone."
+      );
     } catch {
       setErrorMsg("Network error requesting QR code.");
     } finally {
@@ -185,7 +224,18 @@ export function WhatsAppLinkerPanel() {
         return;
       }
       setPairingCode(data.code ?? null);
-      setSuccessMsg("8-digit pairing code generated. Enter it under WhatsApp > Linked Devices.");
+      setState((prev) => ({
+        state: "online",
+        workerOnline: true,
+        workerUrl: prev?.workerUrl ?? null,
+        status: "PAIRING_CODE_READY",
+        phone: null,
+        qrDataUrl: null,
+        pairingCode: data.code ?? null,
+      }));
+      setSuccessMsg(
+        "8-digit pairing code generated. Enter it under WhatsApp > Linked Devices on the new sender phone."
+      );
       await fetchWorkerStatus(true);
     } catch {
       setErrorMsg("Network error generating pairing code.");
@@ -215,7 +265,9 @@ export function WhatsAppLinkerPanel() {
       }
       setConfirmUnlinkOpen(false);
       setPairingCode(null);
-      setSuccessMsg("WhatsApp sender session unlinked.");
+      setSuccessMsg(
+        "WhatsApp sender session unlinked. Link any new phone number below."
+      );
       await fetchWorkerStatus(true);
     } catch {
       setErrorMsg("Network error disconnecting sender.");
@@ -262,20 +314,35 @@ export function WhatsAppLinkerPanel() {
     }
   }
 
+  async function handleCopyText(value: string, kind: "code" | "cmd") {
+    try {
+      await navigator.clipboard.writeText(value);
+      if (kind === "code") {
+        setCopiedCode(true);
+        setTimeout(() => setCopiedCode(false), 2000);
+      } else {
+        setCopiedCmd(true);
+        setTimeout(() => setCopiedCmd(false), 2000);
+      }
+    } catch {
+      setErrorMsg("Clipboard write permission unavailable.");
+    }
+  }
+
   const safeQrUrl =
     state?.qrDataUrl && PNG_DATA_URL_RE.test(state.qrDataUrl)
       ? state.qrDataUrl
       : null;
 
   return (
-    <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
+    <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
       <div className="flex flex-wrap items-center justify-between gap-sm">
         <div>
           <h2 className="text-h2 font-semibold text-primary">
             WhatsApp OTP Sender Linker
           </h2>
           <p className="text-body-sm text-secondary mt-xs">
-            Link and verify the external WhatsApp OTP worker used for customer and worker sign-in.
+            Link, verify, or switch the WhatsApp sender phone number anytime. All login OTPs automatically send from the active linked number.
           </p>
         </div>
 
@@ -283,7 +350,7 @@ export function WhatsAppLinkerPanel() {
           type="button"
           disabled={loading || busy}
           onClick={() => void fetchWorkerStatus(false)}
-          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral w-full md:w-auto"
+          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle w-full md:w-auto"
         >
           {loading ? "Checking status..." : "Refresh Worker Status"}
         </button>
@@ -292,7 +359,7 @@ export function WhatsAppLinkerPanel() {
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-md bg-danger-container text-on-danger-container p-md border-[1px] border-danger text-body-sm font-semibold flex items-center gap-xs"
+          className="rounded-md bg-danger-container text-on-danger-container p-md border border-danger text-body-sm font-semibold flex items-center gap-xs"
         >
           <AlertIcon aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -302,7 +369,7 @@ export function WhatsAppLinkerPanel() {
       {successMsg ? (
         <div
           role="status"
-          className="rounded-md bg-success-container text-on-success-container p-md border-[1px] border-success text-body-sm font-semibold flex items-center gap-xs"
+          className="rounded-md bg-success-container text-on-success-container p-md border border-success text-body-sm font-semibold flex items-center gap-xs"
         >
           <CheckIcon aria-hidden="true" />
           <span>{successMsg}</span>
@@ -310,10 +377,12 @@ export function WhatsAppLinkerPanel() {
       ) : null}
 
       {state ? (
-        <div className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-wrap items-center justify-between gap-sm">
+        <div className="rounded-md bg-subtle p-md border border-border flex flex-wrap items-center justify-between gap-sm">
           <div className="flex flex-col gap-xs">
-            <span className="text-body-sm text-secondary">Worker Status</span>
-            <span className="text-body-md font-semibold text-primary">
+            <span className="text-body-sm text-secondary">
+              Active Sender Number {state.workerUrl ? `· ${state.workerUrl}` : ""}
+            </span>
+            <span className="text-body-md font-semibold text-primary tabular-nums">
               {state.phone ? maskIndianPhone(state.phone) : "No phone linked"}
             </span>
           </div>
@@ -328,20 +397,48 @@ export function WhatsAppLinkerPanel() {
       ) : null}
 
       {state?.state === "unconfigured" ? (
-        <div className="rounded-md bg-warning-container text-on-warning-container p-md border-[1px] border-border text-body-sm">
-          External worker not configured (`WA_WORKER_URL` unset). Offline test OTP mode is active for local and CI environments.
+        <div className="rounded-md bg-warning-container text-on-warning-container p-md border border-warning text-body-sm flex flex-col gap-sm">
+          <p className="font-semibold">
+            External worker not configured (WA_WORKER_URL unset). Offline test OTP mode is active for local and CI environments.
+          </p>
+          <p>
+            To send live WhatsApp OTPs, set WA_WORKER_URL and WA_WORKER_SECRET in your server environment and start the worker with npm run worker or npm run dev:all.
+          </p>
+        </div>
+      ) : null}
+
+      {state?.state === "offline" ? (
+        <div className="rounded-md bg-warning-container text-on-warning-container p-md border border-warning text-body-sm flex flex-wrap items-center justify-between gap-sm">
+          <div className="flex flex-col gap-xs">
+            <span className="font-semibold">
+              WhatsApp worker is offline ({state.workerUrl ?? "unreachable"})
+            </span>
+            <span>
+              Start the standalone sender daemon with npm run worker (or npm run worker:boot for Postgres session persistence).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyText("npm run worker:boot", "cmd")}
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-subtle shrink-0"
+          >
+            {copiedCmd ? "Copied command" : "Copy npm run worker:boot"}
+          </button>
         </div>
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-md">
-        {/* Pairing Code Link */}
+        {/* Pairing Code Link / Switch Number */}
         <form
           onSubmit={handleGeneratePairing}
-          className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-col gap-sm"
+          className="rounded-md bg-subtle p-md border border-border flex flex-col gap-sm"
         >
           <h3 className="text-h3 font-semibold text-primary">
-            Link via 8-Digit Pairing Code
+            Link or Switch via 8-Digit Pairing Code
           </h3>
+          <p className="text-body-sm text-secondary">
+            Entering a new number replaces any currently linked sender session immediately after pairing.
+          </p>
           <div className="flex flex-col gap-xs">
             <label
               htmlFor="wa-pairing-phone"
@@ -356,7 +453,7 @@ export function WhatsAppLinkerPanel() {
               value={pairingPhone}
               onChange={(e) => setPairingPhone(e.target.value)}
               placeholder="9876543210"
-              className="min-h-tap-min w-full rounded-md bg-surface text-primary border-[1px] border-border px-md py-sm text-body-md"
+              className="min-h-tap-min w-full rounded-md bg-surface text-primary border border-border px-md py-sm text-body-md tabular-nums placeholder:text-secondary"
             />
           </div>
           <button
@@ -367,22 +464,34 @@ export function WhatsAppLinkerPanel() {
             Generate Pairing Code
           </button>
           {pairingCode ? (
-            <div className="rounded-md bg-surface p-sm border-[1px] border-border text-h2 font-bold text-primary tracking-widest">
-              {pairingCode}
+            <div className="rounded-md bg-surface p-sm border border-border flex flex-wrap items-center justify-between gap-sm">
+              <span className="text-h2 font-bold text-primary tracking-widest tabular-nums">
+                {pairingCode}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyText(pairingCode, "code")}
+                className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-subtle text-primary border border-border text-label-sm font-semibold hover:bg-neutral"
+              >
+                {copiedCode ? "Copied" : "Copy Code"}
+              </button>
             </div>
           ) : null}
         </form>
 
         {/* QR Code Link */}
-        <div className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-col gap-sm items-start">
+        <div className="rounded-md bg-subtle p-md border border-border flex flex-col gap-sm items-start">
           <h3 className="text-h3 font-semibold text-primary">
-            Link via QR Scan
+            Link or Switch via QR Scan
           </h3>
+          <p className="text-body-sm text-secondary">
+            Scan from WhatsApp &gt; Linked Devices on whichever phone should send OTPs.
+          </p>
           <button
             type="button"
             disabled={busy}
             onClick={() => void handleGenerateQr()}
-            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral w-full md:w-auto"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-neutral w-full md:w-auto"
           >
             Generate QR Code
           </button>
@@ -393,7 +502,7 @@ export function WhatsAppLinkerPanel() {
               alt="WhatsApp Link QR Code"
               width={320}
               height={320}
-              className="rounded-md border-[1px] border-border bg-surface max-w-full h-auto"
+              className="rounded-md border border-border bg-surface max-w-full h-auto"
             />
           ) : (
             <p className="text-body-sm text-secondary">
@@ -407,7 +516,7 @@ export function WhatsAppLinkerPanel() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-md">
         <form
           onSubmit={handleTestSend}
-          className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-col gap-sm"
+          className="rounded-md bg-subtle p-md border border-border flex flex-col gap-sm"
         >
           <h3 className="text-h3 font-semibold text-primary">
             Send Test WhatsApp Message
@@ -426,7 +535,7 @@ export function WhatsAppLinkerPanel() {
               value={testPhone}
               onChange={(e) => setTestPhone(e.target.value)}
               placeholder="9876543210"
-              className="min-h-tap-min w-full rounded-md bg-surface text-primary border-[1px] border-border px-md py-sm text-body-md"
+              className="min-h-tap-min w-full rounded-md bg-surface text-primary border border-border px-md py-sm text-body-md tabular-nums placeholder:text-secondary"
             />
           </div>
           <div className="flex flex-col gap-xs">
@@ -442,25 +551,25 @@ export function WhatsAppLinkerPanel() {
               maxLength={500}
               value={testText}
               onChange={(e) => setTestText(e.target.value)}
-              className="min-h-tap-min w-full rounded-md bg-surface text-primary border-[1px] border-border px-md py-sm text-body-md"
+              className="min-h-tap-min w-full rounded-md bg-surface text-primary border border-border px-md py-sm text-body-md"
             />
           </div>
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral w-full md:w-auto"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-neutral w-full md:w-auto"
           >
             Send Test Message
           </button>
         </form>
 
-        <div className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-col gap-sm items-start justify-between">
+        <div className="rounded-md bg-subtle p-md border border-border flex flex-col gap-sm items-start justify-between">
           <div>
             <h3 className="text-h3 font-semibold text-primary">
               Unlink Sender Session
             </h3>
             <p className="text-body-sm text-secondary mt-xs">
-              Disconnect the active WhatsApp sender device. OTP delivery will pause until relinked.
+              Disconnect the active WhatsApp sender device before switching numbers. OTP delivery pauses until a new number is linked.
             </p>
           </div>
 
@@ -477,7 +586,7 @@ export function WhatsAppLinkerPanel() {
             <div
               role="dialog"
               aria-label="Confirm WhatsApp disconnect"
-              className="w-full rounded-md bg-surface p-md border-[1px] border-danger flex flex-col gap-sm"
+              className="w-full rounded-md bg-surface p-md border border-danger flex flex-col gap-sm"
             >
               <p className="text-body-sm font-semibold text-primary">
                 Confirm unlinking the sender device now?
@@ -495,7 +604,7 @@ export function WhatsAppLinkerPanel() {
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmUnlinkOpen(false)}
-                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold"
+                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle"
                 >
                   Cancel
                 </button>

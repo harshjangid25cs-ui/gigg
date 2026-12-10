@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckIcon, AlertIcon, ShieldIcon } from "@/components/shell/Icons";
+import {
+  CheckIcon,
+  AlertIcon,
+  ShieldIcon,
+  DrivesIcon,
+} from "@/components/shell/Icons";
+import { Badge } from "@/components/ui/Badge";
 
 export default function StyleguidePage() {
   const [inputValue, setInputValue] = useState("");
@@ -9,19 +15,22 @@ export default function StyleguidePage() {
   return (
     <div className="flex flex-col gap-xl pb-2xl">
       {/* Header */}
-      <div>
+      <div className="flex flex-col gap-xs">
+        <span className="text-label-sm uppercase text-secondary font-semibold">
+          Urban Utility System
+        </span>
         <h1 className="text-h1 md:text-h1-lg font-bold text-primary">
           Giggs Design System Styleguide
         </h1>
-        <p className="text-body-md text-secondary mt-xs">
+        <p className="text-body-md text-secondary">
           Comprehensive catalog of all tokens, typography, shapes, and component states specified in DESIGN.md.
         </p>
       </div>
 
       {/* 1. Buttons Section */}
       <section aria-labelledby="buttons-heading" className="flex flex-col gap-md">
-        <h2 id="buttons-heading" className="text-h2 font-semibold text-primary border-b-[1px] border-border pb-xs">
-          Buttons & Actions
+        <h2 id="buttons-heading" className="text-h2 font-semibold text-primary border-b border-border pb-xs">
+          Buttons &amp; Actions
         </h2>
 
         {/* Primary Buttons */}
@@ -45,7 +54,7 @@ export default function StyleguidePage() {
             <button
               type="button"
               data-state="pressed"
-              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-tertiary-container text-on-tertiary text-label-lg font-semibold ring-[2px] ring-border"
+              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-tertiary-container text-on-tertiary text-label-lg font-semibold ring-2 ring-border-strong"
             >
               Pressed State
             </button>
@@ -76,21 +85,21 @@ export default function StyleguidePage() {
           <div className="flex flex-wrap gap-md items-center">
             <button
               type="button"
-              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold transition-colors hover:bg-neutral"
+              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold transition-colors hover:bg-neutral"
             >
               Secondary Default
             </button>
             <button
               type="button"
               data-state="hover"
-              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-neutral text-primary border-[1px] border-border text-label-lg font-semibold"
+              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-neutral text-primary border border-border-strong text-label-lg font-semibold"
             >
               Secondary Hover
             </button>
             <button
               type="button"
               disabled
-              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-surface text-on-disabled border-[1px] border-disabled text-label-lg font-semibold cursor-not-allowed opacity-60"
+              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-disabled text-on-disabled border border-border text-label-lg font-semibold cursor-not-allowed"
             >
               Secondary Disabled
             </button>
@@ -99,18 +108,18 @@ export default function StyleguidePage() {
 
         {/* Danger & SOS Buttons */}
         <div className="flex flex-col gap-sm mt-sm">
-          <h3 className="text-h3 font-semibold text-secondary">Danger & SOS</h3>
+          <h3 className="text-h3 font-semibold text-secondary">Danger &amp; SOS</h3>
           <div className="flex flex-wrap gap-md items-center">
             <button
               type="button"
-              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-danger text-on-danger text-label-lg font-semibold transition-colors hover:opacity-90"
+              className="min-h-tap-min h-tap-min px-md py-sm rounded-md bg-danger text-on-danger text-label-lg font-semibold transition-colors"
             >
               Danger Action
             </button>
             <button
               type="button"
               aria-label="Emergency SOS Assistance"
-              className="w-[var(--sos-size)] h-[var(--sos-size)] rounded-full bg-danger text-on-danger font-bold text-label-lg flex items-center justify-center shadow-md hover:opacity-90 shrink-0"
+              className="w-[var(--sos-size)] h-[var(--sos-size)] rounded-full bg-danger text-on-danger font-bold text-label-lg flex items-center justify-center shrink-0"
             >
               SOS
             </button>
@@ -120,28 +129,32 @@ export default function StyleguidePage() {
 
       {/* 2. Badges Section */}
       <section aria-labelledby="badges-heading" className="flex flex-col gap-md">
-        <h2 id="badges-heading" className="text-h2 font-semibold text-primary border-b-[1px] border-border pb-xs">
-          Badges & Status
+        <h2 id="badges-heading" className="text-h2 font-semibold text-primary border-b border-border pb-xs">
+          Badges &amp; Status
         </h2>
         <div className="flex flex-wrap gap-md items-center">
-          <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container text-label-sm font-semibold">
-            <CheckIcon aria-hidden="true" /> Success Badge
-          </span>
+          <Badge variant="success" icon={<CheckIcon aria-hidden="true" />}>
+            Success Badge
+          </Badge>
           <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success text-on-success text-label-sm font-semibold">
             <ShieldIcon aria-hidden="true" /> Verified KYC
           </span>
-          <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-warning-container text-on-warning-container text-label-sm font-semibold">
-            <AlertIcon aria-hidden="true" /> Attention Required
-          </span>
-          <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-danger-container text-on-danger-container text-label-sm font-semibold">
-            <AlertIcon aria-hidden="true" /> Dispute Open
-          </span>
+          <Badge variant="brand" icon={<DrivesIcon aria-hidden="true" />}>
+            Society Drive Batch
+          </Badge>
+          <Badge variant="obsidian">Obsidian Pill</Badge>
+          <Badge variant="warning" icon={<AlertIcon aria-hidden="true" />}>
+            Attention Required
+          </Badge>
+          <Badge variant="danger" icon={<AlertIcon aria-hidden="true" />}>
+            Dispute Open
+          </Badge>
         </div>
       </section>
 
       {/* 3. Form Inputs Section */}
       <section aria-labelledby="inputs-heading" className="flex flex-col gap-md">
-        <h2 id="inputs-heading" className="text-h2 font-semibold text-primary border-b-[1px] border-border pb-xs">
+        <h2 id="inputs-heading" className="text-h2 font-semibold text-primary border-b border-border pb-xs">
           Form Input Fields
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-lg">
@@ -156,7 +169,7 @@ export default function StyleguidePage() {
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder="e.g. Rahul Sharma"
-              className="min-h-tap-min px-md rounded-md bg-surface border-[1px] border-border text-body-md text-primary placeholder-[var(--color-secondary)] transition-colors focus:border-tertiary"
+              className="min-h-tap-min px-md rounded-md bg-surface border border-border text-body-md text-primary placeholder:text-secondary transition-colors focus:border-tertiary"
             />
             <span className="text-body-sm text-secondary">As shown on government ID.</span>
           </div>
@@ -170,8 +183,8 @@ export default function StyleguidePage() {
               id="input-disabled"
               type="text"
               disabled
-              value="SOCIETY-BLR-04"
-              className="min-h-tap-min px-md rounded-md bg-neutral border-[1px] border-disabled text-body-md text-secondary cursor-not-allowed"
+              value="SOCIETY-JAI-04"
+              className="min-h-tap-min px-md rounded-md bg-neutral border border-border text-body-md text-secondary cursor-not-allowed"
             />
             <span className="text-body-sm text-secondary">Approved by society admin.</span>
           </div>
@@ -187,7 +200,7 @@ export default function StyleguidePage() {
               defaultValue="98765"
               aria-invalid="true"
               aria-describedby="input-error-msg"
-              className="min-h-tap-min px-md rounded-md bg-surface border-[1px] border-danger text-body-md text-primary"
+              className="min-h-tap-min px-md rounded-md bg-surface border border-danger text-body-md text-primary"
             />
             <span id="input-error-msg" className="text-body-sm text-danger flex items-center gap-xs">
               <AlertIcon aria-hidden="true" />
@@ -199,18 +212,18 @@ export default function StyleguidePage() {
 
       {/* 4. Cards & Money Section */}
       <section aria-labelledby="cards-heading" className="flex flex-col gap-md">
-        <h2 id="cards-heading" className="text-h2 font-semibold text-primary border-b-[1px] border-border pb-xs">
-          Cards, Money & Offer Card
+        <h2 id="cards-heading" className="text-h2 font-semibold text-primary border-b border-border pb-xs">
+          Cards, Money &amp; Offer Card
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-lg">
           {/* Default Info Card */}
-          <div className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col justify-between gap-md">
+          <div className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col justify-between gap-md">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-label-sm text-secondary uppercase tracking-wider">Service Booking</span>
-                <span className="inline-flex items-center gap-xs px-sm py-xs rounded-full bg-success-container text-on-success-container text-label-sm font-semibold">
-                  <CheckIcon aria-hidden="true" /> Completed
-                </span>
+              <div className="flex items-center justify-between gap-sm">
+                <span className="text-label-sm text-secondary uppercase">Service Booking</span>
+                <Badge variant="success" icon={<CheckIcon aria-hidden="true" />}>
+                  Completed
+                </Badge>
               </div>
               <h3 className="text-h3 font-semibold text-primary mt-xs">
                 Plumbing - Pipe Leakage Repair
@@ -219,7 +232,7 @@ export default function StyleguidePage() {
                 48-hour warranty active until tomorrow 18:00 IST. Worker received payment with held slice reserved.
               </p>
             </div>
-            <div className="flex items-baseline justify-between border-t-[1px] border-border pt-md">
+            <div className="flex items-baseline justify-between border-t border-border pt-md">
               <span className="text-body-sm text-secondary">Total Paid:</span>
               <span className="text-money font-bold text-primary tabular-nums">
                 ₹850.00
@@ -228,20 +241,20 @@ export default function StyleguidePage() {
           </div>
 
           {/* Offer Card (Worker Perspective) */}
-          <div className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col justify-between gap-md">
+          <div className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col justify-between gap-md">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-label-sm text-tertiary font-semibold">Dispatch Wave 1</span>
-                <span className="text-body-sm text-secondary">Expires in 42s</span>
+              <div className="flex items-center justify-between gap-sm">
+                <span className="text-label-sm text-primary font-semibold">Dispatch Wave 1</span>
+                <span className="text-body-sm text-secondary tabular-nums">Expires in 42s</span>
               </div>
               <h3 className="text-h3 font-semibold text-primary mt-xs">
                 Electrician - Switchboard Replacement
               </h3>
               <p className="text-body-sm text-secondary mt-xs">
-                Approx. 1.2 km away • Koramangala Block 4
+                Approx. 1.2 km away • Vaishali Nagar, Jaipur
               </p>
             </div>
-            <div className="flex items-center justify-between border-t-[1px] border-border pt-md">
+            <div className="flex items-center justify-between gap-md border-t border-border pt-md">
               <div>
                 <span className="text-body-sm text-secondary block">Worker Payout:</span>
                 <span className="text-money font-bold text-primary tabular-nums">
@@ -261,10 +274,10 @@ export default function StyleguidePage() {
 
       {/* 5. Typography Scale Section */}
       <section aria-labelledby="typography-heading" className="flex flex-col gap-md">
-        <h2 id="typography-heading" className="text-h2 font-semibold text-primary border-b-[1px] border-border pb-xs">
+        <h2 id="typography-heading" className="text-h2 font-semibold text-primary border-b border-border pb-xs">
           Typography Scale
         </h2>
-        <div className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
+        <div className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
           <div>
             <span className="text-label-sm text-secondary block">h1-lg (Desktop Heading)</span>
             <span data-testid="token-h1-lg" className="text-h1-lg font-bold text-primary">
@@ -319,11 +332,11 @@ export default function StyleguidePage() {
       {/* 6. Inline link text sample (for Playwright link touch exemption test) */}
       <section aria-labelledby="inline-links-heading" className="flex flex-col gap-sm">
         <h2 id="inline-links-heading" className="text-h2 font-semibold text-primary">
-          Policy Notes & Links
+          Policy Notes &amp; Links
         </h2>
         <p className="text-body-md text-secondary">
           Need help? Read our{" "}
-          <a href="#terms" className="text-tertiary underline font-medium">
+          <a href="#terms" className="text-primary underline font-semibold">
             warranty terms and conditions
           </a>{" "}
           or contact platform ops.

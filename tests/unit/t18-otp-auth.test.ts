@@ -13,6 +13,7 @@ import {
 import {
   createDefaultOtpProvider,
   OfflineTestOtpProvider,
+  OtpTransportUnavailableError,
   WhatsAppWorkerOtpProvider,
 } from "@/lib/auth/otp-provider";
 import {
@@ -59,7 +60,27 @@ describe("T18 OTP Auth Env, Crypto & Phone Validation", () => {
       DATABASE_URL: "postgres://user:pass@localhost:5433/db",
     });
 
-    expect(createDefaultOtpProvider({})).toBeInstanceOf(OfflineTestOtpProvider);
+    expect(createDefaultOtpProvider({ NODE_ENV: "test" })).toBeInstanceOf(
+      OfflineTestOtpProvider
+    );
+    expect(() =>
+      createDefaultOtpProvider({ NODE_ENV: "production" })
+    ).toThrow(OtpTransportUnavailableError);
+    expect(() =>
+      createDefaultOtpProvider({
+        NODE_ENV: "production",
+        ALLOW_OFFLINE_OTP_DEV: "true",
+      })
+    ).toThrow(OtpTransportUnavailableError);
+    expect(() =>
+      createDefaultOtpProvider({ NODE_ENV: "development" })
+    ).toThrow(OtpTransportUnavailableError);
+    expect(
+      createDefaultOtpProvider({
+        NODE_ENV: "development",
+        ALLOW_OFFLINE_OTP_DEV: "true",
+      })
+    ).toBeInstanceOf(OfflineTestOtpProvider);
     expect(
       createDefaultOtpProvider({
         WA_WORKER_URL: "http://127.0.0.1:4100",
@@ -136,6 +157,18 @@ describe("T18 Handler Security Guards (Unit)", () => {
       })
     );
     expect(noSecretRes.status).toBe(500);
+
+    const prodNoWorkerHandler = createSendOtpHandler({
+      envSource: { OTP_HMAC_SECRET: VALID_SECRET, NODE_ENV: "production" },
+    });
+    const prodNoWorkerRes = await prodNoWorkerHandler(
+      new Request("http://localhost/api/auth/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: "9876543210" }),
+      })
+    );
+    expect(prodNoWorkerRes.status).toBe(503);
   });
 
   it("POST /api/auth/verify-otp fails closed when secrets are unset", async () => {

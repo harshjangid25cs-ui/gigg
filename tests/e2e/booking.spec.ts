@@ -99,19 +99,16 @@ test.describe("T08 Customer Booking Flow E2E (Live Postgres + Signed Cookie)", (
     context,
     page,
   }) => {
-    const UNBUILT_SHELL_PREFETCHES = /^http:\/\/127\.0\.0\.1:\d+\/(drives|messages)\?_rsc=/;
     const consoleErrors: string[] = [];
     const failedHttpUrls: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") {
         const locUrl = msg.location().url ?? "";
-        if (!UNBUILT_SHELL_PREFETCHES.test(locUrl)) {
-          consoleErrors.push(`${msg.text()} (${locUrl})`);
-        }
+        consoleErrors.push(`${msg.text()} (${locUrl})`);
       }
     });
     page.on("response", (res) => {
-      if (res.status() >= 400 && !UNBUILT_SHELL_PREFETCHES.test(res.url())) {
+      if (res.status() >= 400) {
         failedHttpUrls.push(`${res.status()} ${res.url()}`);
       }
     });

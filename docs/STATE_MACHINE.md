@@ -31,7 +31,7 @@ Terminal statuses: `closed`, `expired`, `cancelled_by_customer`, `cancelled_by_w
 | 19 | `price_revision_pending` | `work_completed` | customer | rejects | `final_price` = service `visit_fee`; `completed_at` set |
 | 20 | `in_progress` | `work_completed` | worker | `after_photo_path` set | `completed_at` set; payment requested |
 | 21 | `in_progress` | `disputed` | customer or worker | reason required | creates `disputes` row |
-| 22 | `work_completed` | `paid_initial` | system | payment success webhook processed | warranty hold created; payouts queued; `warranty_expires_at` = `completed_at` + warranty hours |
+| 22 | `work_completed` | `paid_initial` | system or ops (Direct UPI verified) | payment webhook or verified Direct UPI UTR | warranty hold created; payouts queued; `warranty_expires_at` = `completed_at` + warranty hours |
 | 23 | `work_completed` | `payment_failed` | system | payment failure webhook | none |
 | 24 | `payment_failed` | `work_completed` | customer | retry | new payment attempt |
 | 25 | `payment_failed` | `disputed` | customer or ops | reason required | creates dispute |
@@ -42,6 +42,7 @@ Terminal statuses: `closed`, `expired`, `cancelled_by_customer`, `cancelled_by_w
 | 30 | `rework_in_progress` | `closed` | ops | rework confirmed | rework payout; platform top-up if cost exceeds hold |
 | 31 | `rework_in_progress` | `disputed` | any party | failed rework (one claim per job) | creates dispute |
 | 32 | `disputed` | `closed` | ops | resolution recorded | refund or payout per resolution |
+| 33 | `paid_initial` | `payment_failed` | ops | invalid Direct UPI UTR rejected before payouts process / claim filed | un-disbursed `queued` payouts & `held` warranty hold removed; `warranty_expires_at` cleared |
 
 Ratings: the customer may rate once, only when status is `paid_initial` or `closed`.
 

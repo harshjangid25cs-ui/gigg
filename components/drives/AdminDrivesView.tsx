@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertIcon, CheckIcon } from "@/components/shell/Icons";
+import { AlertIcon, CheckIcon, DrivesIcon } from "@/components/shell/Icons";
+import { Badge } from "@/components/ui/Badge";
+import { KpiCard } from "@/components/ui/KpiCard";
 import type {
   AdminSocietyWorkspaceDto,
   SocietyDriveDto,
@@ -84,6 +86,20 @@ export function AdminDrivesView({
       if (timerId !== null) clearInterval(timerId);
     };
   }, [selectedSocietyId, pollIntervalMs]);
+
+  const stats = useMemo(() => {
+    const pendingRequests = memberships.filter(
+      (m) => m.status === "pending"
+    ).length;
+    const activeDrives = drives.filter(
+      (d) => d.status === "collecting" || d.status === "open"
+    ).length;
+    const queuedFlats = drives.reduce(
+      (sum, d) => sum + (d.queued_jobs_count ?? 0),
+      0
+    );
+    return { pendingRequests, activeDrives, queuedFlats };
+  }, [memberships, drives]);
 
   async function handleMemberDecision(
     memberId: string,
@@ -217,250 +233,295 @@ export function AdminDrivesView({
 
   return (
     <div className="flex flex-col gap-lg">
-      <div>
+      <div className="flex flex-col gap-xs">
+        <div>
+          <Badge variant="brand" icon={<DrivesIcon aria-hidden="true" />}>
+            Society Admin Portal
+          </Badge>
+        </div>
         <h1 className="text-h1 md:text-h1-lg font-bold text-primary">
           Society Admin Console
         </h1>
-        <p className="text-body-md text-secondary mt-xs">
+        <p className="text-body-md text-secondary">
           Approve resident flat requests, create society drives, and open batched demand to verified workers.
         </p>
       </div>
 
-      <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-        <h2 className="text-h2 font-semibold text-primary">
-          Membership Approvals
-        </h2>
-        {decisionError ? (
-          <p
-            role="alert"
-            className="flex items-center gap-xs text-body-sm font-semibold text-danger"
-          >
-            <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-            {decisionError}
-          </p>
-        ) : null}
+      {/* 3-Card KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
+        <KpiCard
+          label="Pending Approvals"
+          value={String(stats.pendingRequests)}
+          accent={stats.pendingRequests > 0 ? "warning" : "default"}
+        />
+        <KpiCard
+          label="Active Drives"
+          value={String(stats.activeDrives)}
+          accent={stats.activeDrives > 0 ? "brand" : "default"}
+        />
+        <KpiCard label="Queued Flats" value={String(stats.queuedFlats)} />
+      </div>
 
-        {memberships.length === 0 ? (
-          <p className="text-body-md text-secondary">
-            No resident membership requests yet.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-sm list-none p-0 m-0">
-            {memberships.map((m) => (
-              <li
-                key={m.id}
-                className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-wrap items-center justify-between gap-md"
-              >
-                <div>
-                  <p className="text-body-md font-semibold text-primary">
-                    {m.full_name}
-                  </p>
-                  <p className="text-body-sm text-secondary">
-                    {m.society_name} · Flat {m.block}-{m.flat_number}
-                  </p>
-                </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
+        {/* Left: Create Society Drive */}
+        <section className="lg:col-span-5 rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
+          <h2 className="text-h2 font-semibold text-primary">
+            Create Society Drive
+          </h2>
 
-                {m.status === "pending" ? (
-                  <div className="flex items-center gap-sm">
-                    <button
-                      type="button"
-                      disabled={decidingId === m.id}
-                      onClick={() => void handleMemberDecision(m.id, "approve")}
-                      className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={decidingId === m.id}
-                      onClick={() => void handleMemberDecision(m.id, "reject")}
-                      className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-danger border-[1px] border-border text-label-lg font-semibold hover:bg-danger-container disabled:bg-disabled disabled:text-on-disabled transition-colors"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                ) : (
-                  <span className="inline-flex items-center gap-xs rounded-full bg-surface border-[1px] border-border px-sm py-xs text-label-sm font-semibold text-primary capitalize">
-                    {m.status}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <form onSubmit={handleCreateDrive} className="flex flex-col gap-md">
+            {initialData.societies.length > 1 ? (
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="admin-drive-society"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Society
+                </label>
+                <select
+                  id="admin-drive-society"
+                  value={selectedSocietyId}
+                  onChange={(e) => setSelectedSocietyId(e.target.value)}
+                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
+                >
+                  {initialData.societies.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
-      <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-        <h2 className="text-h2 font-semibold text-primary">
-          Create Society Drive
-        </h2>
-
-        <form
-          onSubmit={handleCreateDrive}
-          className="grid grid-cols-1 md:grid-cols-2 gap-md"
-        >
-          {initialData.societies.length > 1 ? (
-            <div className="flex flex-col gap-xs md:col-span-2">
+            <div className="flex flex-col gap-xs">
               <label
-                htmlFor="admin-drive-society"
+                htmlFor="admin-drive-skill"
                 className="text-label-lg font-semibold text-primary"
               >
-                Society
+                Trade Skill
               </label>
               <select
-                id="admin-drive-society"
-                value={selectedSocietyId}
-                onChange={(e) => setSelectedSocietyId(e.target.value)}
-                className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                id="admin-drive-skill"
+                value={selectedSkillId}
+                onChange={(e) => setSelectedSkillId(e.target.value)}
+                className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
               >
-                {initialData.societies.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
+                {initialData.skills.map((sk) => (
+                  <option key={sk.id} value={sk.id}>
+                    {sk.name}
                   </option>
                 ))}
               </select>
             </div>
-          ) : null}
 
-          <div className="flex flex-col gap-xs">
-            <label
-              htmlFor="admin-drive-skill"
-              className="text-label-lg font-semibold text-primary"
-            >
-              Trade Skill
-            </label>
-            <select
-              id="admin-drive-skill"
-              value={selectedSkillId}
-              onChange={(e) => setSelectedSkillId(e.target.value)}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-            >
-              {initialData.skills.map((sk) => (
-                <option key={sk.id} value={sk.id}>
-                  {sk.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="admin-drive-date"
+                className="text-label-lg font-semibold text-primary"
+              >
+                Scheduled Date
+              </label>
+              <input
+                id="admin-drive-date"
+                type="date"
+                value={scheduledDate}
+                onChange={(e) => setScheduledDate(e.target.value)}
+                className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md tabular-nums"
+              />
+            </div>
 
-          <div className="flex flex-col gap-xs">
-            <label
-              htmlFor="admin-drive-date"
-              className="text-label-lg font-semibold text-primary"
-            >
-              Scheduled Date
-            </label>
-            <input
-              id="admin-drive-date"
-              type="date"
-              value={scheduledDate}
-              onChange={(e) => setScheduledDate(e.target.value)}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-            />
-          </div>
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="admin-drive-expires"
+                className="text-label-lg font-semibold text-primary"
+              >
+                Drive Expiry
+              </label>
+              <input
+                id="admin-drive-expires"
+                type="datetime-local"
+                value={expiresAtInput}
+                onChange={(e) => setExpiresAtInput(e.target.value)}
+                className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md tabular-nums"
+              />
+            </div>
 
-          <div className="flex flex-col gap-xs md:col-span-2">
-            <label
-              htmlFor="admin-drive-expires"
-              className="text-label-lg font-semibold text-primary"
-            >
-              Drive Expiry
-            </label>
-            <input
-              id="admin-drive-expires"
-              type="datetime-local"
-              value={expiresAtInput}
-              onChange={(e) => setExpiresAtInput(e.target.value)}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-            />
-          </div>
-
-          <div className="md:col-span-2 flex flex-col gap-sm">
             {createError ? (
               <p
                 role="alert"
                 className="flex items-center gap-xs text-body-sm font-semibold text-danger"
               >
-                <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-                {createError}
+                <AlertIcon
+                  className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{createError}</span>
               </p>
             ) : null}
             {createdToken ? (
               <p className="flex items-center gap-xs text-body-sm font-semibold text-success">
-                <CheckIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-                Drive created. Share token: {createdToken}
+                <CheckIcon
+                  className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Drive created. Share token: {createdToken}</span>
               </p>
             ) : null}
-            <div>
-              <button
-                type="submit"
-                disabled={creatingDrive}
-                className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
+
+            <button
+              type="submit"
+              disabled={creatingDrive}
+              className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full"
+            >
+              {creatingDrive ? "Creating drive..." : "Create Drive"}
+            </button>
+          </form>
+        </section>
+
+        {/* Right: Resident Approvals & Drives */}
+        <div className="lg:col-span-7 flex flex-col gap-lg">
+          <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
+            <h2 className="text-h2 font-semibold text-primary">
+              Membership Approvals
+            </h2>
+            {decisionError ? (
+              <p
+                role="alert"
+                className="flex items-center gap-xs text-body-sm font-semibold text-danger"
               >
-                {creatingDrive ? "Creating drive..." : "Create Drive"}
-              </button>
-            </div>
-          </div>
-        </form>
-      </section>
+                <AlertIcon
+                  className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{decisionError}</span>
+              </p>
+            ) : null}
 
-      <section className="flex flex-col gap-md">
-        <h2 className="text-h2 font-semibold text-primary">Society Drives</h2>
-        {openError ? (
-          <p
-            role="alert"
-            className="flex items-center gap-xs rounded-md bg-danger-container text-on-danger-container p-sm text-body-sm font-semibold"
-          >
-            <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-            {openError}
-          </p>
-        ) : null}
+            {memberships.length === 0 ? (
+              <p className="text-body-md text-secondary">
+                No resident membership requests yet.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-sm list-none p-0 m-0">
+                {memberships.map((m) => (
+                  <li
+                    key={m.id}
+                    className="rounded-md bg-subtle p-md border border-border flex flex-wrap items-center justify-between gap-md"
+                  >
+                    <div>
+                      <p className="text-body-md font-semibold text-primary">
+                        {m.full_name}
+                      </p>
+                      <p className="text-body-sm text-secondary">
+                        {m.society_name} · Flat {m.block}-{m.flat_number}
+                      </p>
+                    </div>
 
-        {drives.length === 0 ? (
-          <div className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border">
-            <p className="text-body-md text-secondary">No drives created yet.</p>
-          </div>
-        ) : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-md list-none p-0 m-0">
-            {drives.map((d) => (
-              <li key={d.id}>
-                <article className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-                  <div className="flex flex-wrap items-center justify-between gap-sm">
-                    <h3 className="text-h3 font-semibold text-primary capitalize">
-                      {d.skill_name}
-                    </h3>
-                    <span className="inline-flex items-center rounded-full bg-neutral border-[1px] border-border px-sm py-xs text-label-sm font-semibold text-primary uppercase">
-                      {d.status}
-                    </span>
-                  </div>
+                    {m.status === "pending" ? (
+                      <div className="flex items-center gap-sm">
+                        <button
+                          type="button"
+                          disabled={decidingId === m.id}
+                          onClick={() =>
+                            void handleMemberDecision(m.id, "approve")
+                          }
+                          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={decidingId === m.id}
+                          onClick={() =>
+                            void handleMemberDecision(m.id, "reject")
+                          }
+                          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-danger border border-border text-label-lg font-semibold hover:bg-danger-container disabled:bg-disabled disabled:text-on-disabled transition-colors"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-xs rounded-full bg-surface border border-border px-sm py-xs text-label-sm font-semibold text-primary">
+                        {m.status}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-                  <p className="text-body-sm text-secondary">
-                    Date: {d.scheduled_date} · Share token: {d.share_link_token}
-                  </p>
+          <section className="flex flex-col gap-md">
+            <h2 className="text-h2 font-semibold text-primary">
+              Society Drives
+            </h2>
+            {openError ? (
+              <p
+                role="alert"
+                className="flex items-center gap-xs rounded-md bg-danger-container text-on-danger-container border border-danger p-sm text-body-sm font-semibold"
+              >
+                <AlertIcon
+                  className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{openError}</span>
+              </p>
+            ) : null}
 
-                  <p className="text-body-md font-semibold text-primary">
-                    Queued flats: {d.queued_jobs_count ?? 0} · Assigned:{" "}
-                    {d.assigned_jobs_count ?? 0}
-                  </p>
+            {drives.length === 0 ? (
+              <div className="rounded-lg bg-surface p-md md:p-lg border border-border">
+                <p className="text-body-md text-secondary">
+                  No drives created yet.
+                </p>
+              </div>
+            ) : (
+              <ul className="grid grid-cols-1 gap-md list-none p-0 m-0">
+                {drives.map((d) => (
+                  <li key={d.id}>
+                    <article className="rounded-lg bg-surface border border-border overflow-hidden flex flex-col">
+                      <div className="p-md md:p-lg flex flex-col gap-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-sm">
+                          <h3 className="text-h3 font-semibold text-primary capitalize">
+                            {d.skill_name}
+                          </h3>
+                          <span className="inline-flex items-center rounded-full bg-brand-container text-on-brand-container border border-brand px-sm py-xs text-label-sm font-semibold">
+                            {d.status}
+                          </span>
+                        </div>
 
-                  {d.status === "collecting" ? (
-                    <button
-                      type="button"
-                      disabled={openingDriveId === d.id}
-                      onClick={() => void handleOpenDrive(d.id)}
-                      className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
-                    >
-                      {openingDriveId === d.id
-                        ? "Opening drive..."
-                        : "Open Drive for Workers"}
-                    </button>
-                  ) : null}
-                </article>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                        <p className="text-body-sm text-secondary tabular-nums">
+                          Date: {d.scheduled_date} · Share token:{" "}
+                          {d.share_link_token}
+                        </p>
+
+                        <p className="text-body-md font-semibold text-primary tabular-nums">
+                          Queued flats: {d.queued_jobs_count ?? 0} · Assigned:{" "}
+                          {d.assigned_jobs_count ?? 0}
+                        </p>
+                      </div>
+
+                      {d.status === "collecting" ? (
+                        <div className="bg-subtle border-t border-border p-md">
+                          <button
+                            type="button"
+                            disabled={openingDriveId === d.id}
+                            onClick={() => void handleOpenDrive(d.id)}
+                            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full sm:w-auto"
+                          >
+                            {openingDriveId === d.id
+                              ? "Opening drive..."
+                              : "Open Drive for Workers"}
+                          </button>
+                        </div>
+                      ) : null}
+                    </article>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

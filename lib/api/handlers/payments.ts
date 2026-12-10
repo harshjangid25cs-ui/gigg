@@ -7,17 +7,32 @@ import {
   resolveServerActor,
   type AuthSessionVerifier,
 } from "@/lib/auth";
-import { MONEY_CONFIG } from "@/lib/config";
 import { withActor, withSystem, type DbClient } from "@/lib/db";
+import {
+  getPublicPlatformSettings,
+  getSystemRuntimeSettingsFromTrx,
+} from "@/lib/platform-settings";
 import {
   apiErrorResponse,
   extractPgError,
   HttpApiError,
 } from "@/lib/api/errors";
-import { jobIdParamSchema, parseParams } from "@/lib/api/validation";
-import { rupeesToPaise } from "@/lib/format";
+import {
+  jobIdParamSchema,
+  parseParams,
+  parseStrictJsonBody,
+} from "@/lib/api/validation";
+import { paiseToDecimalString, rupeesToPaise } from "@/lib/format";
 import type { PaymentGateway } from "@/lib/payments/gateway";
 import { defaultPaymentGateway } from "@/lib/payments/razorpay";
+import {
+  buildUpiPaymentUri,
+  computeUpiAdjustedPaise,
+  generateUpiQrDataUrl,
+  UPI_UTR_REGEX,
+  UPI_VPA_REGEX,
+  type PaymentGatewayMode,
+} from "@/lib/payments/upi-qr";
 import type { JobStatus, PaymentStatus } from "@/types/database";
 
 export type PaymentHandlerDeps = {
@@ -87,11 +102,65 @@ async function runWebhookApplyWithSavepoint(
   }
 }
 
+export type DirectUpiCheckoutInfo = {
+  merchant_vpa: string;
+  payee_name: string;
+  upi_uri: string;
+  qr_data_url: string;
+  base_job_amount: number;
+  upi_adjustment_amount: number;
+  upi_adjustment_bps: number;
+  amount: number;
+  upi_auto_confirm: boolean;
+};
+
+async function buildDirectUpiCheckoutInfo(params: {
+  attemptId: string;
+  jobId: string;
+  amountPaise: number;
+  settings: {
+    merchant_upi_vpa: string;
+    merchant_payee_name: string;
+    active_payment_gateway: PaymentGatewayMode;
+    upi_auto_confirm: boolean;
+    upi_adjustment_bps: number;
+  };
+}): Promise<DirectUpiCheckoutInfo | null> {
+  if (params.settings.active_payment_gateway === "razorpay") {
+    return null;
+  }
+
+  const { basePaise, adjustmentPaise, adjustedTotalPaise } = computeUpiAdjustedPaise(
+    params.amountPaise,
+    params.settings.upi_adjustment_bps
+  );
+  const upiUri = buildUpiPaymentUri({
+    merchantVpa: params.settings.merchant_upi_vpa,
+    payeeName: params.settings.merchant_payee_name,
+    amountPaise: adjustedTotalPaise,
+    transactionRef: params.attemptId.replace(/-/g, "").slice(0, 20),
+    transactionNote: `Giggs Job ${params.jobId.slice(0, 8)}`,
+  });
+  const qrDataUrl = await generateUpiQrDataUrl(upiUri);
+
+  return {
+    merchant_vpa: params.settings.merchant_upi_vpa,
+    payee_name: params.settings.merchant_payee_name,
+    upi_uri: upiUri,
+    qr_data_url: qrDataUrl,
+    base_job_amount: Number(paiseToDecimalString(basePaise)),
+    upi_adjustment_amount: adjustmentPaise / 100,
+    upi_adjustment_bps: params.settings.upi_adjustment_bps,
+    amount: Number(paiseToDecimalString(adjustedTotalPaise)),
+    upi_auto_confirm: params.settings.upi_auto_confirm,
+  };
+}
+
 /**
  * Factory for `POST /api/jobs/[id]/pay` (Customer initiates or retries payment for a completed job).
  * - Server derives agreed price (`COALESCE(final_price, base_price)`) and split in `create_payment_attempt()`.
  * - Reuses active `pending` attempt on repeated taps; creates `attempt_number + 1` after `payment_failed`.
- * - Returns 201 `{ payment_id, gateway_order }` per docs/API_CONTRACTS.md.
+ * - Returns 201 `{ payment_id, gateway_mode, gateway_order, direct_upi }` per docs/API_CONTRACTS.md.
  */
 export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
   const verifier = deps.verifier ?? defaultSessionVerifier;
@@ -113,30 +182,56 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
         );
       }
 
-      const attempt = await withActor(
-        actor,
-        async (trx) => {
-          const result = await sql<SqlPaymentRow>`
-            SELECT
-              id,
-              job_id,
-              attempt_number,
-              total_amount::text AS total_amount,
-              gateway_order_id,
-              status
-            FROM public.create_payment_attempt(${jobId}::uuid)
-          `.execute(trx);
+      const [attempt, settings] = await Promise.all([
+        withActor(
+          actor,
+          async (trx) => {
+            const result = await sql<SqlPaymentRow>`
+              SELECT
+                id,
+                job_id,
+                attempt_number,
+                total_amount::text AS total_amount,
+                gateway_order_id,
+                status
+              FROM public.create_payment_attempt(${jobId}::uuid)
+            `.execute(trx);
 
-          const row = result.rows[0];
-          if (!row) {
-            throw new Error("create_payment_attempt returned no row");
-          }
-          return row;
-        },
-        deps.dbClient
-      );
+            const row = result.rows[0];
+            if (!row) {
+              throw new Error("create_payment_attempt returned no row");
+            }
+            return row;
+          },
+          deps.dbClient
+        ),
+        getPublicPlatformSettings(deps.dbClient, { failClosed: true }),
+      ]);
 
       const amountPaise = rupeesToPaise(attempt.total_amount);
+      const directUpi = await buildDirectUpiCheckoutInfo({
+        attemptId: attempt.id,
+        jobId: attempt.job_id,
+        amountPaise,
+        settings,
+      });
+
+      if (settings.active_payment_gateway === "direct_upi_utr") {
+        return NextResponse.json(
+          {
+            payment_id: attempt.id,
+            gateway_mode: settings.active_payment_gateway,
+            gateway_order: null,
+            direct_upi: directUpi,
+          },
+          {
+            status: 201,
+            headers: {
+              "Cache-Control": "no-store",
+            },
+          }
+        );
+      }
 
       if (attempt.gateway_order_id) {
         const existingOrder = gateway.buildOrderFromExisting({
@@ -151,7 +246,9 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
         return NextResponse.json(
           {
             payment_id: attempt.id,
+            gateway_mode: settings.active_payment_gateway,
             gateway_order: existingOrder,
+            direct_upi: directUpi,
           },
           {
             status: 201,
@@ -212,10 +309,117 @@ export function createPayJobHandler(deps: PaymentHandlerDeps = {}) {
       return NextResponse.json(
         {
           payment_id: persisted.id,
+          gateway_mode: settings.active_payment_gateway,
           gateway_order: finalOrder,
+          direct_upi: directUpi,
         },
         {
           status: 201,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+export const submitDirectUpiBodySchema = z.strictObject({
+  utr_number: z
+    .string()
+    .trim()
+    .regex(UPI_UTR_REGEX, "UTR / Ref number must be exactly 12 numeric digits"),
+  payer_vpa: z
+    .string()
+    .trim()
+    .regex(UPI_VPA_REGEX, "Enter a valid UPI ID (e.g. name@bank)")
+    .optional()
+    .nullable(),
+});
+
+type SubmitDirectUpiRow = {
+  payment_id: string;
+  job_id: string;
+  status: PaymentStatus;
+  job_status: JobStatus;
+  utr_number: string;
+  upi_verification_status: string;
+  total_amount: string;
+  upi_adjustment_amount: string;
+  auto_confirmed: boolean;
+};
+
+/**
+ * Factory for `POST /api/jobs/[id]/pay-upi`.
+ * Customer submits a 12-digit NPCI UTR reference for Direct UPI verification/settlement.
+ */
+export function createPayUpiHandler(deps: PaymentHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function POST(
+    request: Request,
+    context: RouteContextWithId
+  ): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request);
+      const { id: jobId } = await parseParams(jobIdParamSchema, context.params);
+
+      if (actor.role !== "customer") {
+        throw new HttpApiError(
+          403,
+          "forbidden",
+          "Only the job customer can submit a UPI UTR"
+        );
+      }
+
+      const body = await parseStrictJsonBody(submitDirectUpiBodySchema, request);
+
+      const submitted = await withActor(
+        actor,
+        async (trx) => {
+          const res = await sql<SubmitDirectUpiRow>`
+            SELECT
+              payment_id,
+              job_id,
+              status,
+              job_status,
+              utr_number,
+              upi_verification_status,
+              total_amount::text AS total_amount,
+              upi_adjustment_amount::text AS upi_adjustment_amount,
+              auto_confirmed
+            FROM public.submit_direct_upi_payment(
+              ${jobId}::uuid,
+              ${body.utr_number}::text,
+              ${body.payer_vpa ?? null}::text
+            )
+          `.execute(trx);
+
+          const row = res.rows[0];
+          if (!row) {
+            throw new Error("submit_direct_upi_payment returned no row");
+          }
+          return row;
+        },
+        deps.dbClient
+      );
+
+      return NextResponse.json(
+        {
+          payment_id: submitted.payment_id,
+          job_id: submitted.job_id,
+          status: submitted.status,
+          job_status: submitted.job_status,
+          utr_number: submitted.utr_number,
+          upi_verification_status: submitted.upi_verification_status,
+          total_amount: Number(submitted.total_amount),
+          upi_adjustment_amount: Number(submitted.upi_adjustment_amount),
+          auto_confirmed: Boolean(submitted.auto_confirmed),
+        },
+        {
+          status: 200,
           headers: {
             "Cache-Control": "no-store",
           },
@@ -293,6 +497,7 @@ export function createWebhookHandler(deps: PaymentHandlerDeps = {}) {
         let outcome = "ignored";
 
         if (verifiedEvent.kind === "payment_captured") {
+          const runtime = await getSystemRuntimeSettingsFromTrx(trx);
           outcome = await runWebhookApplyWithSavepoint(
             trx,
             /payment not found/i,
@@ -303,7 +508,7 @@ export function createWebhookHandler(deps: PaymentHandlerDeps = {}) {
                 FROM public.apply_payment_success(
                   ${verifiedEvent.paymentId}::uuid,
                   ${verifiedEvent.gatewayTxnId}::text,
-                  ${MONEY_CONFIG.warrantyHours}::int,
+                  ${runtime.warranty_hours}::int,
                   ${verifiedEvent.gatewayOrderId}::text
                 )
               `.execute(trx);

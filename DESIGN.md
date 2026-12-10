@@ -3,27 +3,33 @@ version: alpha
 name: Giggs
 description: Mobile-first design system for a trusted home-services marketplace used on every screen from small phones to desktop.
 colors:
-  primary: "#0F172A"
+  primary: "#09090B"
   on-primary: "#FFFFFF"
-  secondary: "#475569"
-  tertiary: "#C2410C"
-  tertiary-container: "#9A3412"
+  secondary: "#52525B"
+  tertiary: "#09090B"
+  tertiary-container: "#27272A"
   on-tertiary: "#FFFFFF"
-  neutral: "#F8FAFC"
+  neutral: "#F4F4F5"
   surface: "#FFFFFF"
-  border: "#CBD5E1"
+  subtle: "#FAFAFA"
+  border: "#E4E4E7"
+  border-strong: "#D4D4D8"
+  brand: "#4F46E5"
+  brand-container: "#EEF2FF"
+  on-brand-container: "#312E81"
   success: "#15803D"
   on-success: "#FFFFFF"
   success-container: "#DCFCE7"
   on-success-container: "#14532D"
+  warning: "#B45309"
   warning-container: "#FEF3C7"
   on-warning-container: "#78350F"
   danger: "#B91C1C"
   on-danger: "#FFFFFF"
   danger-container: "#FEE2E2"
   on-danger-container: "#7F1D1D"
-  disabled: "#E2E8F0"
-  on-disabled: "#475569"
+  disabled: "#E4E4E7"
+  on-disabled: "#52525B"
 typography:
   h1:
     fontFamily: Inter
@@ -79,8 +85,8 @@ typography:
     fontFeature: "tnum"
 rounded:
   sm: 6px
-  md: 12px
-  lg: 16px
+  md: 10px
+  lg: 14px
   full: 9999px
 spacing:
   xs: 4px
@@ -96,8 +102,8 @@ components:
     textColor: "{colors.primary}"
     typography: "{typography.body-md}"
   top-bar:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary}"
     typography: "{typography.h3}"
     height: 56px
     padding: 0 16px
@@ -105,12 +111,12 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.secondary}"
     typography: "{typography.label-sm}"
-    height: 56px
+    height: 64px
   nav-item-active:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.tertiary}"
+    textColor: "{colors.primary}"
     typography: "{typography.label-sm}"
-    height: 56px
+    height: 64px
   button-primary:
     backgroundColor: "{colors.tertiary}"
     textColor: "{colors.on-tertiary}"
@@ -186,6 +192,29 @@ components:
     typography: "{typography.label-sm}"
     rounded: "{rounded.full}"
     padding: 4px 10px
+  status-warning:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.warning}"
+    typography: "{typography.label-sm}"
+  badge-brand:
+    backgroundColor: "{colors.brand-container}"
+    textColor: "{colors.on-brand-container}"
+    typography: "{typography.label-sm}"
+    rounded: "{rounded.full}"
+    padding: 4px 10px
+  drive-pill:
+    backgroundColor: "{colors.brand}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label-sm}"
+    rounded: "{rounded.full}"
+    padding: 4px 10px
+  surface-subtle:
+    backgroundColor: "{colors.subtle}"
+    textColor: "{colors.primary}"
+    typography: "{typography.body-sm}"
+  divider-strong:
+    backgroundColor: "{colors.border-strong}"
+    height: 1px
   badge-danger:
     backgroundColor: "{colors.danger-container}"
     textColor: "{colors.on-danger-container}"
@@ -208,13 +237,14 @@ Design goals, in priority order: readable in sunlight, usable one-handed, honest
 
 ## Colors
 
-A near-black ink for text, a warm burnt-orange for the single main action, and clear status colors. Only one accent drives interaction so the main action is always obvious.
+High-contrast obsidian ink for primary text and actions on crisp white surfaces over a cool neutral zinc canvas, paired with indigo for batched Society Drives and clear semantic status colors.
 
-- **Primary (#0F172A):** headlines, body text, the top bar.
-- **Secondary (#475569):** supporting text, inactive navigation, captions. Still passes AA on white.
-- **Tertiary (#C2410C):** the main call to action, active navigation, links. Hover and pressed use **Tertiary container (#9A3412)**.
-- **Neutral (#F8FAFC):** page background. **Surface (#FFFFFF):** cards, inputs, sheets. **Border (#CBD5E1):** 1px outlines on cards, inputs, and secondary buttons.
-- **Success (#15803D)** for verified and completed. **Warning container (#FEF3C7)** with dark text for needs-attention. **Danger (#B91C1C)** for destructive actions, errors, and SOS.
+- **Primary (#09090B):** headlines, body text, and the primary action fill (`#FFFFFF` text).
+- **Secondary (#52525B):** supporting text, inactive navigation, captions. Still passes AA on white.
+- **Tertiary (#09090B):** interactive action/focus anchor, active navigation, links. Hover and pressed use **Tertiary container (#27272A)**.
+- **Neutral (#F4F4F5):** page canvas. **Surface (#FFFFFF):** flat white cards, top bar, inputs, sheets. **Subtle (#FAFAFA):** recessed header/table bands. **Border (#E4E4E7) / Border strong (#D4D4D8):** 1px outlines on cards, inputs, and secondary buttons.
+- **Brand (#4F46E5) / Brand container (#EEF2FF):** batched Society Drives accent (`#312E81` container ink).
+- **Success (#15803D)** for verified and completed. **Warning (#B45309) / Warning container (#FEF3C7)** with dark text for needs-attention. **Danger (#B91C1C)** for destructive actions, errors, and SOS.
 
 Rules:
 - Never use color alone to carry meaning. Pair every status color with an icon and a text label.
@@ -266,7 +296,7 @@ Mostly flat. Hierarchy comes from spacing and 1px borders, not heavy shadows, wh
 
 ## Shapes
 
-Friendly but not toy-like. Cards use the large radius (16px). Buttons, inputs, and sheets use the medium radius (12px). Small chips and image thumbnails use the small radius (6px). Badges, the SOS button, and avatars are fully round.
+Crisp and structured. Cards use the large radius (14px). Buttons, inputs, and sheets use the medium radius (10px). Small chips and image thumbnails use the small radius (6px). Badges, the SOS button, and avatars are fully round.
 
 ## Components
 
@@ -283,7 +313,7 @@ Every interactive component has these states: default, hover (pointer devices on
 - **Offer card (workers):** service name, approximate distance (never an address), offered price in `money` style, a countdown, and one large Claim button. If the offer is taken, the card collapses with a clear "already taken" message instead of disappearing.
 - **Job status:** a stepper that mirrors the job states, with a text label for the current state and a verified or warranty badge where relevant.
 - **Money:** always show the total and, where relevant, what the worker receives. Never show a different number than the server returned.
-- **Navigation:** bottom tab bar (max five items, icon plus label) below `md`, left rail at `md`, sidebar from `lg`. The active item uses the tertiary color plus a visible indicator, not color alone.
+- **Navigation:** 4-item bottom tab bar (`Jobs`, `Drives`, `Messages`, `Profile`) below `md` with Home linked on the top-left `Giggs` wordmark, 76px left rail at `md`, 240px sidebar from `lg`. The active item uses the primary/tertiary color plus a visible indicator, not color alone.
 - **Sheets and dialogs:** bottom sheet on phones, centered dialog from `md`.
 - **Tables (ops):** real tables from `md`, stacked labeled cards below `md`. Never hide columns without offering the data another way.
 - **Empty, loading, and error states** are designed for every screen. Errors say what happened and what to do next.

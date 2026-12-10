@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertIcon, CheckIcon, DrivesIcon } from "@/components/shell/Icons";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { formatRupees } from "@/lib/format";
 import type { RedactedOpenDriveDto } from "@/lib/api/handlers/drives";
 
@@ -98,18 +100,23 @@ export function WorkerDrivesView({
   return (
     <div className="flex flex-col gap-lg">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-md">
-        <div>
+        <div className="flex flex-col gap-xs">
+          <div>
+            <Badge variant="brand" icon={<DrivesIcon aria-hidden="true" />}>
+              Redacted Batch Dispatch
+            </Badge>
+          </div>
           <h1 className="text-h1 md:text-h1-lg font-bold text-primary">
             Open Society Drives
           </h1>
-          <p className="text-body-md text-secondary mt-xs">
+          <p className="text-body-md text-secondary">
             Claim batched building jobs together. Flat numbers and resident details unlock once claimed.
           </p>
         </div>
 
         <Link
           href="/jobs"
-          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full md:w-auto"
+          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle transition-colors w-full md:w-auto shrink-0"
         >
           View Assigned Jobs
         </Link>
@@ -118,15 +125,18 @@ export function WorkerDrivesView({
       {claimSuccess ? (
         <div
           role="status"
-          className="rounded-md bg-success-container text-on-success-container p-md flex flex-wrap items-center justify-between gap-sm"
+          className="rounded-md bg-success-container text-on-success-container border border-success p-md flex flex-wrap items-center justify-between gap-sm"
         >
           <span className="flex items-center gap-xs text-body-md font-semibold">
-            <CheckIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)]" aria-hidden="true" />
-            {claimSuccess}
+            <CheckIcon
+              className="w-[var(--spacing-md)] h-[var(--spacing-md)]"
+              aria-hidden="true"
+            />
+            <span>{claimSuccess}</span>
           </span>
           <Link
             href="/jobs"
-            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle"
           >
             Open Jobs List
           </Link>
@@ -136,47 +146,61 @@ export function WorkerDrivesView({
       {claimError ? (
         <p
           role="alert"
-          className="flex items-center gap-xs rounded-md bg-danger-container text-on-danger-container p-md text-body-sm font-semibold"
+          className="flex items-center gap-xs rounded-md bg-danger-container text-on-danger-container border border-danger p-md text-body-sm font-semibold"
         >
-          <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-          {claimError}
+          <AlertIcon
+            className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+            aria-hidden="true"
+          />
+          <span>{claimError}</span>
         </p>
       ) : null}
 
       {openDrives.length === 0 ? (
-        <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border">
-          <p className="text-body-md text-secondary">
-            No nearby open drives match your verified availability and skill level right now. Make sure you are marked online on the Worker dashboard.
-          </p>
-        </section>
+        <EmptyState
+          icon={<DrivesIcon aria-hidden="true" />}
+          title="No nearby open drives right now"
+          description="No nearby open drives match your verified availability and skill level right now. Make sure you are marked online on the Worker dashboard."
+          action={
+            <Link
+              href="/worker"
+              className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle"
+            >
+              Open Worker Dashboard
+            </Link>
+          }
+        />
       ) : (
         <ul className="grid grid-cols-1 md:grid-cols-2 gap-md list-none p-0 m-0">
           {openDrives.map((drive) => {
             const isTaken = takenIds[drive.drive_id] === true;
             return (
               <li key={drive.drive_id}>
-                <article className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-                  <div className="flex flex-wrap items-center justify-between gap-sm">
-                    <div className="flex items-center gap-sm">
-                      <DrivesIcon className="w-[var(--spacing-lg)] h-[var(--spacing-lg)] text-tertiary" aria-hidden="true" />
-                      <h2 className="text-h3 font-semibold text-primary capitalize">
-                        {drive.skill_name}
-                      </h2>
+                <article className="rounded-lg bg-surface border border-brand overflow-hidden flex flex-col justify-between h-full">
+                  <div className="p-md md:p-lg flex flex-col gap-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-sm">
+                      <div className="flex items-center gap-sm">
+                        <span className="inline-flex items-center justify-center w-xl h-xl rounded-md bg-brand-container text-brand">
+                          <DrivesIcon aria-hidden="true" />
+                        </span>
+                        <h2 className="text-h3 font-semibold text-primary capitalize">
+                          {drive.skill_name}
+                        </h2>
+                      </div>
+                      <span className="inline-flex items-center rounded-full bg-neutral border border-border px-sm py-xs text-label-sm font-semibold text-primary capitalize">
+                        {drive.max_required_level}
+                      </span>
                     </div>
-                    <span className="inline-flex items-center rounded-full bg-neutral border-[1px] border-border px-sm py-xs text-label-sm font-semibold text-primary capitalize">
-                      {drive.max_required_level}
-                    </span>
+
+                    <p className="text-body-sm text-secondary tabular-nums">
+                      {drive.approx_distance_km} km away ·{" "}
+                      {drive.queued_jobs_count}{" "}
+                      {drive.queued_jobs_count === 1 ? "job" : "jobs"} ·
+                      Scheduled {drive.scheduled_date}
+                    </p>
                   </div>
 
-                  <p className="text-body-sm text-secondary">
-                    {drive.approx_distance_km} km away · {drive.queued_jobs_count}{" "}
-                    {drive.queued_jobs_count === 1 ? "job" : "jobs"} · Scheduled{" "}
-                    {drive.scheduled_date}
-                  </p>
-
-                  <div className="h-[1px] bg-border" />
-
-                  <div className="flex items-center justify-between gap-md">
+                  <div className="bg-subtle border-t border-border px-md md:px-lg py-sm flex flex-wrap items-center justify-between gap-md">
                     <span className="text-money font-bold text-primary tabular-nums">
                       {formatRupees(drive.total_offered_price)}
                     </span>

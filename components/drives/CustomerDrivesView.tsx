@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertIcon, CheckIcon, DrivesIcon } from "@/components/shell/Icons";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { formatRupees } from "@/lib/format";
 import type {
   CustomerCollectingDriveDto,
@@ -22,25 +24,46 @@ function formatDateTimeIst(isoString: string): string {
 function MembershipBadge({ status }: { status: CustomerMembershipDto["status"] }) {
   if (status === "approved") {
     return (
-      <span className="inline-flex items-center gap-xs rounded-full bg-success-container text-on-success-container px-sm py-xs text-label-sm font-semibold">
-        <CheckIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)]" aria-hidden="true" />
+      <Badge
+        variant="success"
+        icon={
+          <CheckIcon
+            className="w-[var(--spacing-md)] h-[var(--spacing-md)]"
+            aria-hidden="true"
+          />
+        }
+      >
         Approved
-      </span>
+      </Badge>
     );
   }
   if (status === "rejected" || status === "removed") {
     return (
-      <span className="inline-flex items-center gap-xs rounded-full bg-danger-container text-on-danger-container px-sm py-xs text-label-sm font-semibold">
-        <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)]" aria-hidden="true" />
+      <Badge
+        variant="danger"
+        icon={
+          <AlertIcon
+            className="w-[var(--spacing-md)] h-[var(--spacing-md)]"
+            aria-hidden="true"
+          />
+        }
+      >
         {status === "rejected" ? "Rejected" : "Removed"}
-      </span>
+      </Badge>
     );
   }
   return (
-    <span className="inline-flex items-center gap-xs rounded-full bg-warning-container text-on-warning-container px-sm py-xs text-label-sm font-semibold">
-      <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)]" aria-hidden="true" />
+    <Badge
+      variant="warning"
+      icon={
+        <AlertIcon
+          className="w-[var(--spacing-md)] h-[var(--spacing-md)]"
+          aria-hidden="true"
+        />
+      }
+    >
       Pending approval
-    </span>
+    </Badge>
   );
 }
 
@@ -252,212 +275,233 @@ export function CustomerDrivesView({
 
   return (
     <div className="flex flex-col gap-lg">
-      <div>
+      <div className="flex flex-col gap-xs">
+        <div className="flex items-center gap-sm">
+          <Badge variant="brand" icon={<DrivesIcon aria-hidden="true" />}>
+            RWA Batched Drives
+          </Badge>
+        </div>
         <h1 className="text-h1 md:text-h1-lg font-bold text-primary">
           Society Drives
         </h1>
-        <p className="text-body-md text-secondary mt-xs">
+        <p className="text-body-md text-secondary">
           Join your building&apos;s resident group to book shared society maintenance drives.
         </p>
       </div>
 
-      <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-        <h2 className="text-h2 font-semibold text-primary">
-          Request Flat Membership
-        </h2>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
+        {/* Left: Flat Membership Form + List */}
+        <div className="lg:col-span-5 flex flex-col gap-lg">
+          <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
+            <h2 className="text-h2 font-semibold text-primary">
+              Request Flat Membership
+            </h2>
 
-        <form
-          onSubmit={handleRequestMembership}
-          className="grid grid-cols-1 md:grid-cols-2 gap-md"
-        >
-          <div className="flex flex-col gap-xs">
-            <label
-              htmlFor="membership-society-id"
-              className="text-label-lg font-semibold text-primary"
+            <form
+              onSubmit={handleRequestMembership}
+              className="flex flex-col gap-md"
             >
-              Society ID
-            </label>
-            <input
-              id="membership-society-id"
-              type="text"
-              value={societyIdInput}
-              onChange={(e) => setSocietyIdInput(e.target.value)}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-              placeholder="Paste Society UUID"
-            />
-          </div>
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="membership-society-id"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Society ID
+                </label>
+                <input
+                  id="membership-society-id"
+                  type="text"
+                  value={societyIdInput}
+                  onChange={(e) => setSocietyIdInput(e.target.value)}
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md placeholder:text-secondary"
+                  placeholder="Paste Society UUID"
+                />
+              </div>
 
-          <div className="flex flex-col gap-xs">
-            <label
-              htmlFor="membership-flat-id"
-              className="text-label-lg font-semibold text-primary"
-            >
-              Flat ID
-            </label>
-            <input
-              id="membership-flat-id"
-              type="text"
-              value={flatIdInput}
-              onChange={(e) => setFlatIdInput(e.target.value)}
-              className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-              placeholder="Paste Flat UUID"
-            />
-          </div>
+              <div className="flex flex-col gap-xs">
+                <label
+                  htmlFor="membership-flat-id"
+                  className="text-label-lg font-semibold text-primary"
+                >
+                  Flat ID
+                </label>
+                <input
+                  id="membership-flat-id"
+                  type="text"
+                  value={flatIdInput}
+                  onChange={(e) => setFlatIdInput(e.target.value)}
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md placeholder:text-secondary"
+                  placeholder="Paste Flat UUID"
+                />
+              </div>
 
-          <div className="md:col-span-2 flex flex-col gap-sm">
-            {reqError ? (
-              <p
-                role="alert"
-                className="flex items-center gap-xs text-body-sm font-semibold text-danger"
-              >
-                <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-                {reqError}
-              </p>
-            ) : null}
-            {reqSuccess ? (
-              <p className="flex items-center gap-xs text-body-sm font-semibold text-success">
-                <CheckIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-                {reqSuccess}
-              </p>
-            ) : null}
-            <div>
+              {reqError ? (
+                <p
+                  role="alert"
+                  className="flex items-center gap-xs text-body-sm font-semibold text-danger"
+                >
+                  <AlertIcon
+                    className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{reqError}</span>
+                </p>
+              ) : null}
+              {reqSuccess ? (
+                <p className="flex items-center gap-xs text-body-sm font-semibold text-success">
+                  <CheckIcon
+                    className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{reqSuccess}</span>
+                </p>
+              ) : null}
+
               <button
                 type="submit"
                 disabled={reqLoading}
-                className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full md:w-auto"
+                className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full"
               >
                 {reqLoading ? "Sending request..." : "Request Membership"}
               </button>
-            </div>
-          </div>
-        </form>
-      </section>
+            </form>
+          </section>
 
-      <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-        <h2 className="text-h2 font-semibold text-primary">Your Memberships</h2>
-        {memberships.length === 0 ? (
-          <p className="text-body-md text-secondary">
-            You have no society membership requests yet.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-sm list-none p-0 m-0">
-            {memberships.map((m) => (
-              <li
-                key={m.id}
-                className="rounded-md bg-neutral p-md border-[1px] border-border flex flex-wrap items-center justify-between gap-sm"
-              >
-                <div>
-                  <p className="text-body-md font-semibold text-primary">
-                    {m.society_name}
-                  </p>
-                  <p className="text-body-sm text-secondary">
-                    Flat {m.block}-{m.flat_number}
-                  </p>
-                </div>
-                <MembershipBadge status={m.status} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
+            <h2 className="text-h2 font-semibold text-primary">
+              Your Memberships
+            </h2>
+            {memberships.length === 0 ? (
+              <p className="text-body-md text-secondary">
+                You have no society membership requests yet.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-sm list-none p-0 m-0">
+                {memberships.map((m) => (
+                  <li
+                    key={m.id}
+                    className="rounded-md bg-subtle p-md border border-border flex flex-wrap items-center justify-between gap-sm"
+                  >
+                    <div>
+                      <p className="text-body-md font-semibold text-primary">
+                        {m.society_name}
+                      </p>
+                      <p className="text-body-sm text-secondary">
+                        Flat {m.block}-{m.flat_number}
+                      </p>
+                    </div>
+                    <MembershipBadge status={m.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
 
-      <section className="flex flex-col gap-md">
-        <h2 className="text-h2 font-semibold text-primary">
-          Open Society Drives to Join
-        </h2>
-        {bookError ? (
-          <p
-            role="alert"
-            className="flex items-center gap-xs rounded-md bg-danger-container text-on-danger-container p-sm text-body-sm font-semibold"
-          >
-            <AlertIcon className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0" aria-hidden="true" />
-            {bookError}
-          </p>
-        ) : null}
-        {collectingDrives.length === 0 ? (
-          <div className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border">
-            <p className="text-body-md text-secondary">
-              No active collecting drives in your approved societies yet. Approved residents will see active building drives here.
+        {/* Right: Active Collecting Drives */}
+        <section className="lg:col-span-7 flex flex-col gap-md">
+          <h2 className="text-h2 font-semibold text-primary">
+            Open Society Drives to Join
+          </h2>
+          {bookError ? (
+            <p
+              role="alert"
+              className="flex items-center gap-xs rounded-md bg-danger-container text-on-danger-container border border-danger p-sm text-body-sm font-semibold"
+            >
+              <AlertIcon
+                className="w-[var(--spacing-md)] h-[var(--spacing-md)] shrink-0"
+                aria-hidden="true"
+              />
+              <span>{bookError}</span>
             </p>
-          </div>
-        ) : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-md list-none p-0 m-0">
-            {collectingDrives.map((drive) => {
-              const selectedSvcId =
-                selectedServiceByDrive[drive.id] ?? drive.services[0]?.id ?? "";
-              const selectedSvc = drive.services.find(
-                (s) => s.id === selectedSvcId
-              );
-              return (
-                <li key={drive.id}>
-                  <article className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
-                    <div className="flex flex-wrap items-center justify-between gap-sm">
-                      <div className="flex items-center gap-sm">
-                        <DrivesIcon className="w-[var(--spacing-lg)] h-[var(--spacing-lg)] text-tertiary" aria-hidden="true" />
-                        <h3 className="text-h3 font-semibold text-primary capitalize">
-                          {drive.skill_name}
-                        </h3>
+          ) : null}
+          {collectingDrives.length === 0 ? (
+            <EmptyState
+              icon={<DrivesIcon aria-hidden="true" />}
+              title="No active collecting drives"
+              description="No active collecting drives in your approved societies yet. Approved residents will see active building drives here."
+            />
+          ) : (
+            <ul className="grid grid-cols-1 gap-md list-none p-0 m-0">
+              {collectingDrives.map((drive) => {
+                const selectedSvcId =
+                  selectedServiceByDrive[drive.id] ?? drive.services[0]?.id ?? "";
+                const selectedSvc = drive.services.find(
+                  (s) => s.id === selectedSvcId
+                );
+                return (
+                  <li key={drive.id}>
+                    <article className="rounded-lg bg-surface border border-brand overflow-hidden flex flex-col">
+                      <div className="p-md md:p-lg flex flex-col gap-md">
+                        <div className="flex flex-wrap items-center justify-between gap-sm">
+                          <div className="flex items-center gap-sm">
+                            <span className="inline-flex items-center justify-center w-xl h-xl rounded-md bg-brand-container text-brand">
+                              <DrivesIcon aria-hidden="true" />
+                            </span>
+                            <h3 className="text-h3 font-semibold text-primary capitalize">
+                              {drive.skill_name}
+                            </h3>
+                          </div>
+                          <Badge variant="brand">Collecting</Badge>
+                        </div>
+
+                        <p className="text-body-sm text-secondary tabular-nums">
+                          {drive.society_name} · Date: {drive.scheduled_date} · Cutoff:{" "}
+                          {formatDateTimeIst(drive.expires_at)}
+                        </p>
+
+                        <div className="flex flex-col gap-xs">
+                          <label
+                            htmlFor={`drive-svc-${drive.id}`}
+                            className="text-label-sm font-semibold text-primary"
+                          >
+                            Select service
+                          </label>
+                          <select
+                            id={`drive-svc-${drive.id}`}
+                            value={selectedSvcId}
+                            onChange={(e) =>
+                              setSelectedServiceByDrive((prev) => ({
+                                ...prev,
+                                [drive.id]: e.target.value,
+                              }))
+                            }
+                            className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
+                          >
+                            {drive.services.map((svc) => (
+                              <option key={svc.id} value={svc.id}>
+                                {svc.name} ({formatRupees(svc.base_rate)})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
-                      <span className="inline-flex items-center gap-xs rounded-full bg-warning-container text-on-warning-container px-sm py-xs text-label-sm font-semibold">
-                        Collecting
-                      </span>
-                    </div>
 
-                    <p className="text-body-sm text-secondary">
-                      {drive.society_name} · Date: {drive.scheduled_date} · Cutoff:{" "}
-                      {formatDateTimeIst(drive.expires_at)}
-                    </p>
-
-                    <div className="flex flex-col gap-xs">
-                      <label
-                        htmlFor={`drive-svc-${drive.id}`}
-                        className="text-label-sm font-semibold text-primary"
-                      >
-                        Select service
-                      </label>
-                      <select
-                        id={`drive-svc-${drive.id}`}
-                        value={selectedSvcId}
-                        onChange={(e) =>
-                          setSelectedServiceByDrive((prev) => ({
-                            ...prev,
-                            [drive.id]: e.target.value,
-                          }))
-                        }
-                        className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
-                      >
-                        {drive.services.map((svc) => (
-                          <option key={svc.id} value={svc.id}>
-                            {svc.name} ({formatRupees(svc.base_rate)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-md">
-                      <span className="text-money font-bold text-primary tabular-nums">
-                        {selectedSvc ? formatRupees(selectedSvc.base_rate) : "—"}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={
-                          bookingDriveId === drive.id || !selectedSvcId
-                        }
-                        onClick={() => void handleJoinDrive(drive)}
-                        className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors"
-                      >
-                        {bookingDriveId === drive.id
-                          ? "Booking..."
-                          : "Book onto Drive"}
-                      </button>
-                    </div>
-                  </article>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                      <div className="bg-subtle border-t border-border px-md md:px-lg py-sm flex flex-wrap items-center justify-between gap-md">
+                        <span className="text-money font-bold text-primary tabular-nums">
+                          {selectedSvc ? formatRupees(selectedSvc.base_rate) : "—"}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={
+                            bookingDriveId === drive.id || !selectedSvcId
+                          }
+                          onClick={() => void handleJoinDrive(drive)}
+                          className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled transition-colors w-full sm:w-auto"
+                        >
+                          {bookingDriveId === drive.id
+                            ? "Booking..."
+                            : "Book onto Drive"}
+                        </button>
+                      </div>
+                    </article>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

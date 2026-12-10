@@ -260,11 +260,11 @@ export function JobSafetyControls({
 
   return (
     <>
-      <section className="rounded-lg bg-surface p-md md:p-lg border-[1px] border-border flex flex-col gap-md">
+      <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md">
         <div className="flex flex-wrap items-center justify-between gap-sm">
           <div>
             <h2 className="text-h2 font-semibold text-primary">
-              Warranty, Disputes & Safety
+              Warranty, Disputes &amp; Safety
             </h2>
             <p className="text-body-sm text-secondary mt-xs">
               48-hour workmanship warranty claims, dispute escalation, and safety reporting.
@@ -277,7 +277,7 @@ export function JobSafetyControls({
               setIncidentError(null);
               setActiveSheet("sos");
             }}
-            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full sm:w-auto"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle transition-colors w-full sm:w-auto"
           >
             Report Safety Issue
           </button>
@@ -286,7 +286,7 @@ export function JobSafetyControls({
         {incidentNotice ? (
           <div
             role="status"
-            className="rounded-md bg-success-container text-on-success-container p-sm border-[1px] border-success text-body-sm font-semibold flex items-center gap-xs"
+            className="rounded-md bg-success-container text-on-success-container p-sm border border-success text-body-sm font-semibold flex items-center gap-xs"
           >
             <ShieldIcon aria-hidden="true" />
             <span>{incidentNotice}</span>
@@ -296,7 +296,7 @@ export function JobSafetyControls({
         {job.warranty_claim ? (
           <div
             data-testid="job-warranty-claim-summary"
-            className="rounded-md bg-warning-container text-on-warning-container p-md border-[1px] border-border flex flex-col gap-xs"
+            className="rounded-md bg-warning-container text-on-warning-container p-md border border-warning flex flex-col gap-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-xs">
               <span className="text-label-lg font-semibold">
@@ -313,7 +313,7 @@ export function JobSafetyControls({
         {job.dispute ? (
           <div
             data-testid="job-dispute-summary"
-            className="rounded-md bg-danger-container text-on-danger-container p-md border-[1px] border-danger flex flex-col gap-xs"
+            className="rounded-md bg-danger-container text-on-danger-container p-md border border-danger flex flex-col gap-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-xs">
               <span className="text-label-lg font-semibold">Job Dispute</span>
@@ -339,7 +339,7 @@ export function JobSafetyControls({
                   setClaimError(null);
                   setActiveSheet("claim");
                 }}
-                className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold hover:bg-neutral transition-colors w-full sm:w-auto"
+                className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle transition-colors w-full sm:w-auto"
               >
                 File Warranty Claim
               </button>
@@ -370,7 +370,7 @@ export function JobSafetyControls({
           setIncidentError(null);
           setActiveSheet("sos");
         }}
-        className="fixed bottom-[var(--bottom-nav-height)] md:bottom-[var(--spacing-lg)] right-[var(--spacing-md)] mb-sm z-30 inline-flex items-center justify-center w-[var(--sos-size)] h-[var(--sos-size)] rounded-full bg-danger text-on-danger text-label-sm font-semibold border-[1px] border-surface"
+        className="fixed bottom-[var(--sos-bottom-mobile)] md:bottom-[var(--spacing-lg)] right-[var(--spacing-md)] z-30 inline-flex items-center justify-center w-[var(--sos-size)] h-[var(--sos-size)] rounded-full bg-danger text-on-danger text-label-sm font-semibold border border-surface"
       >
         SOS
       </button>
@@ -378,7 +378,7 @@ export function JobSafetyControls({
       {/* Warranty Claim Sheet */}
       {activeSheet === "claim" ? (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-primary/50 p-md"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[var(--scrim-backdrop)] p-0 md:p-md"
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveSheet("none");
           }}
@@ -387,7 +387,7 @@ export function JobSafetyControls({
             role="dialog"
             aria-modal="true"
             aria-labelledby="claim-dialog-title"
-            className="w-full md:max-w-[var(--dialog-max-width)] rounded-lg bg-surface p-lg border-[1px] border-border flex flex-col gap-md"
+            className="w-full md:max-w-[var(--dialog-max-width)] rounded-t-lg md:rounded-lg bg-surface p-lg border border-border flex flex-col gap-md"
           >
             <h2 id="claim-dialog-title" className="text-h2 font-semibold text-primary">
               File 48-Hour Warranty Claim
@@ -411,7 +411,7 @@ export function JobSafetyControls({
                   rows={3}
                   value={claimReason}
                   onChange={(e) => setClaimReason(e.target.value)}
-                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
                   required
                 />
               </div>
@@ -442,14 +442,14 @@ export function JobSafetyControls({
                     }
                     setClaimFile(f);
                   }}
-                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
                 />
               </div>
 
               {claimError ? (
                 <div
                   role="alert"
-                  className="rounded-md bg-danger-container text-on-danger-container p-sm border-[1px] border-danger text-body-sm font-semibold"
+                  className="rounded-md bg-danger-container text-on-danger-container p-sm border border-danger text-body-sm font-semibold"
                 >
                   {claimError}
                 </div>
@@ -459,14 +459,14 @@ export function JobSafetyControls({
                 <button
                   type="button"
                   onClick={() => setActiveSheet("none")}
-                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold w-full md:w-auto"
+                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle w-full md:w-auto"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={claimSubmitting}
-                  className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold disabled:bg-disabled disabled:text-on-disabled w-full md:w-auto"
+                  className="inline-flex items-center justify-center min-h-tap-min px-lg py-sm rounded-md bg-tertiary text-on-tertiary text-label-lg font-semibold hover:bg-tertiary-container disabled:bg-disabled disabled:text-on-disabled w-full md:w-auto"
                 >
                   {claimSubmitting ? "Submitting..." : "Submit Warranty Claim"}
                 </button>
@@ -479,7 +479,7 @@ export function JobSafetyControls({
       {/* Open Dispute Sheet */}
       {activeSheet === "dispute" ? (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-primary/50 p-md"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[var(--scrim-backdrop)] p-0 md:p-md"
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveSheet("none");
           }}
@@ -488,7 +488,7 @@ export function JobSafetyControls({
             role="dialog"
             aria-modal="true"
             aria-labelledby="dispute-dialog-title"
-            className="w-full md:max-w-[var(--dialog-max-width)] rounded-lg bg-surface p-lg border-[1px] border-border flex flex-col gap-md"
+            className="w-full md:max-w-[var(--dialog-max-width)] rounded-t-lg md:rounded-lg bg-surface p-lg border border-border flex flex-col gap-md"
           >
             <h2 id="dispute-dialog-title" className="text-h2 font-semibold text-primary">
               Open Job Dispute
@@ -512,7 +512,7 @@ export function JobSafetyControls({
                   rows={3}
                   value={disputeReason}
                   onChange={(e) => setDisputeReason(e.target.value)}
-                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
                   required
                 />
               </div>
@@ -543,14 +543,14 @@ export function JobSafetyControls({
                     }
                     setDisputeFile(f);
                   }}
-                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
                 />
               </div>
 
               {disputeError ? (
                 <div
                   role="alert"
-                  className="rounded-md bg-danger-container text-on-danger-container p-sm border-[1px] border-danger text-body-sm font-semibold"
+                  className="rounded-md bg-danger-container text-on-danger-container p-sm border border-danger text-body-sm font-semibold"
                 >
                   {disputeError}
                 </div>
@@ -560,7 +560,7 @@ export function JobSafetyControls({
                 <button
                   type="button"
                   onClick={() => setActiveSheet("none")}
-                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold w-full md:w-auto"
+                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle w-full md:w-auto"
                 >
                   Cancel
                 </button>
@@ -580,7 +580,7 @@ export function JobSafetyControls({
       {/* SOS / Safety Report Confirmation Sheet */}
       {activeSheet === "sos" ? (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-primary/50 p-md"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[var(--scrim-backdrop)] p-0 md:p-md"
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveSheet("none");
           }}
@@ -589,7 +589,7 @@ export function JobSafetyControls({
             role="dialog"
             aria-modal="true"
             aria-labelledby="sos-dialog-title"
-            className="w-full md:max-w-[var(--dialog-max-width)] rounded-lg bg-surface p-lg border-[1px] border-border flex flex-col gap-md"
+            className="w-full md:max-w-[var(--dialog-max-width)] rounded-t-lg md:rounded-lg bg-surface p-lg border border-border flex flex-col gap-md"
           >
             <div className="flex items-center gap-xs text-danger">
               <AlertIcon aria-hidden="true" />
@@ -619,7 +619,7 @@ export function JobSafetyControls({
                       e.target.value as "sos" | "safety" | "misconduct" | "fraud"
                     )
                   }
-                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                  className="min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
                 >
                   <option value="sos">SOS Emergency</option>
                   <option value="safety">Safety Concern</option>
@@ -640,14 +640,14 @@ export function JobSafetyControls({
                   rows={2}
                   value={incidentDesc}
                   onChange={(e) => setIncidentDesc(e.target.value)}
-                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-body-md"
+                  className="w-full min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-body-md"
                 />
               </div>
 
               {incidentError ? (
                 <div
                   role="alert"
-                  className="rounded-md bg-danger-container text-on-danger-container p-sm border-[1px] border-danger text-body-sm font-semibold"
+                  className="rounded-md bg-danger-container text-on-danger-container p-sm border border-danger text-body-sm font-semibold"
                 >
                   {incidentError}
                 </div>
@@ -657,7 +657,7 @@ export function JobSafetyControls({
                 <button
                   type="button"
                   onClick={() => setActiveSheet("none")}
-                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border-[1px] border-border text-label-lg font-semibold w-full md:w-auto"
+                  className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-lg font-semibold hover:bg-subtle w-full md:w-auto"
                 >
                   Dismiss
                 </button>

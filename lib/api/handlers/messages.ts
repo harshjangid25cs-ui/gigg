@@ -232,10 +232,26 @@ export async function fetchJobMessagesForActor(
   let canSend = false;
 
   if (job) {
+    let isReworkWorker = false;
+    let reworkClaimApproved = false;
+    if (actor.role === "worker" && job.worker_id !== actor.userId) {
+      const claim = await trx
+        .selectFrom("warranty_claims")
+        .select(["id", "status"])
+        .where("job_id", "=", jobId)
+        .where("rework_worker_id", "=", actor.userId)
+        .executeTakeFirst();
+      if (claim) {
+        isReworkWorker = true;
+        reworkClaimApproved = claim.status === "approved";
+      }
+    }
+
     const isParty =
       actor.role === "super_admin" ||
       (actor.role === "customer" && job.customer_id === actor.userId) ||
-      (actor.role === "worker" && job.worker_id === actor.userId);
+      (actor.role === "worker" &&
+        (job.worker_id === actor.userId || isReworkWorker));
 
     if (!isParty) {
       return null;
@@ -252,7 +268,7 @@ export async function fetchJobMessagesForActor(
       actor.role !== "super_admin" &&
       job.channel_closed_at === null &&
       !TERMINAL_STATUS_SET.has(job.status) &&
-      job.worker_id !== null;
+      (job.worker_id !== null || reworkClaimApproved);
   } else if (actor.role === "worker") {
     // Rework workers cannot see `jobs` rows directly (jobs RLS is worker_id-scoped);
     // authorize cleanly via warranty_claims RLS.
@@ -426,6 +442,8 @@ export async function fetchMessagesInboxForActor(
   if (actor.role === "worker") {
     type ReworkInboxRow = {
       job_id: string;
+      box_code: string | null;
+      service_name: string | null;
       claim_status: string;
       resolved_at: Date | string | null;
       created_at: Date | string;
@@ -437,6 +455,8 @@ export async function fetchMessagesInboxForActor(
     const reworkRes = await sql<ReworkInboxRow>`
       SELECT
         wc.job_id,
+        j.box_code,
+        s.name AS service_name,
         wc.status AS claim_status,
         wc.resolved_at,
         wc.created_at,
@@ -444,6 +464,8 @@ export async function fetchMessagesInboxForActor(
         lm.attachment_path AS last_attachment_path,
         lm.created_at AS last_created_at
       FROM public.warranty_claims wc
+      LEFT JOIN public.jobs j ON j.id = wc.job_id
+      LEFT JOIN public.services s ON s.id = j.service_id
       LEFT JOIN LATERAL (
         SELECT jm.body, jm.attachment_path, jm.created_at
         FROM public.job_messages jm
@@ -468,8 +490,8 @@ export async function fetchMessagesInboxForActor(
 
       threads.push({
         job_id: rw.job_id,
-        box_code: `REWORK-${rw.job_id.slice(0, 6).toUpperCase()}`,
-        service: "Warranty Rework",
+        box_code: rw.box_code ?? `REWORK-${rw.job_id.slice(0, 6).toUpperCase()}`,
+        service: rw.service_name ?? "Warranty Rework",
         status: isApproved ? "rework_in_progress" : "closed",
         channel_closed_at: closedIso,
         can_send: isApproved,

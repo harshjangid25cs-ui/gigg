@@ -6,10 +6,11 @@ Giggs is a marketplace for home-service workers (plumber, electrician, carpenter
 - Next.js (App Router), TypeScript strict
 - Neon Postgres with PostGIS. The browser never connects to the database; only server code does.
 - Cloudflare R2 (private bucket) for photos and attachments, accessed with presigned URLs
-- Auth provider: not chosen yet (see `docs/DECISIONS.md` O-03)
-- Tailwind CSS with the theme exported from `DESIGN.md` (provisional, DECISIONS P-22)
-- zod for validation; vitest (unit), SQL tests (database), Playwright (E2E)
-- Pin exact versions here once chosen: <fill in>
+- Auth provider: WhatsApp 6-digit OTP (`OtpTransportProvider` via `WA_WORKER_URL` / `wa-worker/`) + HMAC-SHA256 `HttpOnly` `giggs_session` cookie (`docs/DECISIONS.md` D-10; resolved O-03)
+- Tailwind CSS with the theme exported from `DESIGN.md` (Urban Utility zinc/indigo token system)
+- zod for validation; vitest (unit + live Postgres integration), SQL tests (`db/tests`), Playwright (E2E)
+- Pinned versions (`package.json`): Next.js `^16.4.6`, React `^19.3.1`, TypeScript `^6.0.3`, Tailwind CSS `^4.3.5`, Kysely `^0.29.9`, pg `^8.23.1`, Zod `^4.6.7`, Vitest `^5.1.2`, Playwright `^1.65.1`
+- Post-T18 capabilities: Company Admin console (`/admin`, `platform_settings`, `019`), `wa-worker` session sync (`wa_session_files`, `020`), fail-closed Direct UPI QR/UTR gateway (`021` + Pass A `022`), and cycle-breaking rework worker RLS visibility (`022`).
 
 ## Commands
 - `npm run check`: typecheck + lint + unit tests. Must pass before any task is called done.
@@ -74,3 +75,13 @@ If `docs/schema.dbml` still begins with the PLACEHOLDER line, stop and tell the 
 - `docs/`: specs
 - `docs/reference/`: behavior notes from studying other apps, plus the allowed-targets list
 - `db/migrations/`, `db/tests/`: schema history and SQL tests
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

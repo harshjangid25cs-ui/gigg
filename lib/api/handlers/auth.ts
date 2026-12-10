@@ -17,11 +17,16 @@ import {
 } from "@/lib/auth/otp";
 import {
   createDefaultOtpProvider,
+  OtpTransportUnavailableError,
   type OtpTransportProvider,
 } from "@/lib/auth/otp-provider";
 import { LOGIN_OTP_CONFIG } from "@/lib/config";
 import { withActor, withSystem, type DbClient } from "@/lib/db";
 import { getOtpHmacSecret, getSessionSigningSecret } from "@/lib/env";
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  getSystemRuntimeSettingsFromTrx,
+} from "@/lib/platform-settings";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
 import { parseStrictJsonBody } from "@/lib/api/validation";
 
@@ -130,6 +135,16 @@ export function createSendOtpHandler(deps: AuthHandlerDeps = {}) {
         );
       }
 
+      let provider: OtpTransportProvider;
+      try {
+        provider = deps.otpProvider ?? createDefaultOtpProvider(envSource);
+      } catch (err) {
+        if (err instanceof OtpTransportUnavailableError) {
+          throw new HttpApiError(503, "internal_error", err.message);
+        }
+        throw err;
+      }
+
       const code = generateLoginOtp();
       const codeHash = hashLoginOtp({
         phoneE164: phone.phoneE164,
@@ -153,7 +168,24 @@ export function createSendOtpHandler(deps: AuthHandlerDeps = {}) {
         if (!row) {
           throw new Error("issue_otp_challenge returned no row");
         }
-        return row;
+
+        let appName = DEFAULT_PLATFORM_SETTINGS.app_name;
+        let template: string | null = null;
+        if (row.issued) {
+          try {
+            const runtime = await getSystemRuntimeSettingsFromTrx(trx);
+            appName = runtime.app_name;
+            template = runtime.wa_otp_template;
+          } catch {
+            // Fall back to defaults in isolated unit tests
+          }
+        }
+
+        return {
+          ...row,
+          appName,
+          template,
+        };
       }, deps.dbClient);
 
       if (!issueResult.issued) {
@@ -183,15 +215,15 @@ export function createSendOtpHandler(deps: AuthHandlerDeps = {}) {
         );
       }
 
-      const provider = deps.otpProvider ?? createDefaultOtpProvider(envSource);
-
       try {
         await provider.sendOtp({
           phoneE164: phone.phoneE164,
           phoneDigits10: phone.phoneDigits10,
           code,
+          appName: issueResult.appName,
+          template: issueResult.template,
         });
-      } catch {
+      } catch (err) {
         try {
           await withSystem(async (trx) => {
             await sql`
@@ -205,16 +237,18 @@ export function createSendOtpHandler(deps: AuthHandlerDeps = {}) {
           // Non-fatal rollback best-effort; still report delivery failure cleanly
         }
 
+        const isUnavailable = err instanceof OtpTransportUnavailableError;
         return NextResponse.json(
           {
             error: {
               code: "internal_error",
-              message:
-                "Could not deliver the verification code on WhatsApp. Please try again.",
+              message: isUnavailable
+                ? err.message
+                : "Could not deliver the verification code on WhatsApp. Please try again.",
             },
           },
           {
-            status: 502,
+            status: isUnavailable ? 503 : 502,
             headers: { "Cache-Control": "no-store" },
           }
         );

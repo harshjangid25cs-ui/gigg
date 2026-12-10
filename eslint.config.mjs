@@ -7,6 +7,8 @@ const eslintConfig = [
     ignores: [
       ".next/**",
       "node_modules/**",
+      "wa-worker/node_modules/**",
+      "wa-worker/data/**",
       "dist/**",
       "coverage/**",
       "playwright-report/**",
@@ -16,7 +18,7 @@ const eslintConfig = [
     ],
   },
   {
-    files: ["scripts/**/*.mjs", "scripts/**/*.js", "*.mjs"],
+    files: ["scripts/**/*.mjs", "scripts/**/*.js", "wa-worker/src/**/*.js", "wa-worker/ecosystem.config.cjs", "*.mjs"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",

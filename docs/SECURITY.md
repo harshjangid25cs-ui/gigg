@@ -30,6 +30,8 @@ Roles: `customer` (C), `worker` (W), `society_admin` (A), `super_admin` (O for o
 | disputes | I; R own | I; R own | none | R and U |
 | incidents | I; R own | I; R own | I; R own | RU |
 | ratings | I once via function; R own | R own | none | R all |
+| platform_settings | R (safe public/checkout fields via `get_public_platform_settings()`) | R | R | R; U via function |
+| wa_session_files | none (server/worker owner only) | none (server/worker owner only) | none (server/worker owner only) | none (server/worker owner only) |
 
 Any write marked "via function" has no direct grant or policy for `giggs_app`.
 

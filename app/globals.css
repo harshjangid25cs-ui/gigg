@@ -3,12 +3,18 @@
 
 :root {
   --top-bar-height: calc(var(--spacing-tap-min) + var(--spacing-sm));
-  --bottom-nav-height: calc(var(--spacing-tap-min) + var(--spacing-sm));
-  --rail-width: calc(var(--spacing-2xl) + var(--spacing-xl));
+  --bottom-nav-height: calc(var(--spacing-tap-min) + var(--spacing-md));
+  --sticky-top-offset: calc(var(--top-bar-height) + var(--spacing-lg));
+  --sos-bottom-mobile: calc(var(--bottom-nav-height) + var(--spacing-sm));
+  --rail-width: calc(var(--spacing-2xl) + var(--spacing-lg) + var(--spacing-xs));
   --sidebar-width: calc(var(--spacing-2xl) * 5);
+  --workspace-max-width: calc(var(--spacing-2xl) * 23 + var(--spacing-md));
+  --prose-max-width: calc(var(--spacing-2xl) * 14);
   --sos-size: calc(var(--spacing-tap-min) + var(--spacing-sm));
   --spinner-size: calc(var(--spacing-md) + var(--spacing-xs));
   --dialog-max-width: calc(var(--spacing-2xl) * 10);
+  --otp-box-size: var(--spacing-tap-min);
+  --scrim-backdrop: rgb(9 9 11 / 40%);
 }
 
 @layer base {
@@ -20,7 +26,7 @@
 
   html {
     -webkit-text-size-adjust: 100%;
-    font-family: var(--font-body-md, "Inter", "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", system-ui, sans-serif);
+    font-family: var(--font-inter, "Inter"), "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", system-ui, sans-serif;
     background-color: var(--color-neutral);
     color: var(--color-primary);
     overflow-x: hidden;
