@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { loadWorkerEnvFiles, startWorkerServer } from "./server.js";
 import { resolveDataDir } from "./whatsapp.js";

@@ -138,4 +138,10 @@ describe("WhatsApp OTP Sender Worker & Template Unit Tests", () => {
     expect(logoutRes.status).toBe(200);
     expect(logoutRes.json).toEqual({ ok: true, status: "DISCONNECTED" });
   });
+
+  it("imports wa-worker/src/pg-boot.js cleanly without ReferenceError", async () => {
+    const mod = await import("../../wa-worker/src/pg-boot.js");
+    expect(typeof mod.restoreSessionFromPostgres).toBe("function");
+    expect(typeof mod.syncSessionToPostgres).toBe("function");
+  });
 });
