@@ -59,6 +59,13 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
         return res.rows[0]?.released_count ?? 0;
       }, deps.dbClient);
 
+      const prunedRateLimits = await withSystem(async (trx) => {
+        const res = await sql<{ pruned_count: number }>`
+          SELECT public.prune_expired_rate_limits() AS pruned_count
+        `.execute(trx);
+        return res.rows[0]?.pruned_count ?? 0;
+      }, deps.dbClient);
+
       const payouts = await dispatchQueuedPayouts({
         dbClient: deps.dbClient,
         gateway: deps.gateway,
@@ -74,6 +81,7 @@ export function createTickHandler(deps: TickHandlerDeps = {}) {
             release_warranty_hold: {
               released_count: Number(releasedCount),
             },
+            pruned_rate_limits: Number(prunedRateLimits),
             payouts,
           },
         },

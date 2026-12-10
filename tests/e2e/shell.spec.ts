@@ -437,7 +437,7 @@ test.describe("Axe Accessibility & Screenshot Capture", () => {
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["x-frame-options"]).toBe("DENY");
     expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-    expect(headers["permissions-policy"]).toContain("geolocation=()");
+    expect(headers["permissions-policy"]).toContain("camera=(), microphone=(), geolocation=(self)");
     expect(headers["content-security-policy"]).toContain("script-src 'self' 'nonce-");
     expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
     expect(headers["content-security-policy"]).toContain("http://127.0.0.1:3006");
@@ -445,5 +445,48 @@ test.describe("Axe Accessibility & Screenshot Capture", () => {
     const apiResponse = await page.request.get("/api/me");
     expect(apiResponse.headers()["x-content-type-options"]).toBe("nosniff");
     expect(apiResponse.headers()["content-security-policy"]).toContain("default-src 'none'");
+  });
+
+  test("Public policy, contact, and branded 404 pages render cleanly with zero axe or overflow errors", async ({ page }) => {
+    const publicRoutes = [
+      { path: "/privacy", heading: /Privacy Policy/i },
+      { path: "/terms", heading: /Terms of Service/i },
+      { path: "/refund-policy", heading: /Refund & Warranty Policy/i },
+      { path: "/contact", heading: /Support & Contact/i },
+      { path: "/does-not-exist-route", heading: /couldn't find that page/i },
+    ];
+
+    for (const route of publicRoutes) {
+      for (const vp of [
+        { width: 360, height: 640 },
+        { width: 1280, height: 800 },
+      ]) {
+        await page.setViewportSize(vp);
+        const res = await page.goto(route.path);
+        await page.waitForLoadState("domcontentloaded");
+
+        if (route.path === "/does-not-exist-route") {
+          expect(res?.status()).toBe(404);
+        } else {
+          expect(res?.status()).toBe(200);
+        }
+
+        await expect(page.getByRole("heading", { level: 1, name: route.heading })).toBeVisible();
+
+        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }));
+        expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+
+        const axeResults = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        const severe = axeResults.violations.filter(
+          (v) => v.impact === "serious" || v.impact === "critical"
+        );
+        expect(severe).toEqual([]);
+      }
+    }
   });
 });

@@ -236,6 +236,51 @@ BEGIN
   IF NOT v_rl.allowed OR v_rl.remaining <> 1 THEN
     RAISE EXCEPTION 'Rate limit window reset failed: %', v_rl;
   END IF;
+
+  -- Non-system actor cannot invoke prune_expired_rate_limits
+  PERFORM pg_catalog.set_config('app.user_id', 'a0240000-0000-4000-8000-000000000001', true);
+  PERFORM pg_catalog.set_config('app.role', 'customer', true);
+  BEGIN
+    PERFORM public.prune_expired_rate_limits(86400);
+    RAISE EXCEPTION 'Customer actor was allowed to call prune_expired_rate_limits';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$$;
+
+RESET ROLE;
+
+-- Seed stale + fresh rate_limit_buckets and confirm system prune_expired_rate_limits removes stale only
+INSERT INTO public.rate_limit_buckets (bucket, window_started_at, hit_count)
+VALUES
+  ('test:024:stale', clock_timestamp() - interval '2 days', 4),
+  ('test:024:fresh', clock_timestamp(), 1);
+
+SET LOCAL ROLE giggs_app;
+
+DO $$
+DECLARE
+  v_pruned int;
+BEGIN
+  PERFORM pg_catalog.set_config('app.user_id', '', true);
+  PERFORM pg_catalog.set_config('app.role', '', true);
+  SELECT public.prune_expired_rate_limits(86400) INTO v_pruned;
+  IF v_pruned < 1 THEN
+    RAISE EXCEPTION 'Expected prune_expired_rate_limits to delete stale bucket, got %', v_pruned;
+  END IF;
+END
+$$;
+
+RESET ROLE;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.rate_limit_buckets WHERE bucket = 'test:024:stale') THEN
+    RAISE EXCEPTION 'Stale bucket was not pruned';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.rate_limit_buckets WHERE bucket = 'test:024:fresh') THEN
+    RAISE EXCEPTION 'Fresh bucket should not have been pruned';
+  END IF;
 END
 $$;
 

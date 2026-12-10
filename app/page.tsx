@@ -270,6 +270,44 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* Policy & Support Footer */}
+      <footer className="rounded-lg bg-surface border border-border p-md md:p-lg flex flex-col sm:flex-row sm:items-center justify-between gap-md">
+        <div className="flex flex-col gap-xs">
+          <span className="text-label-lg font-semibold text-primary">
+            {settings.app_name} · {settings.city_name}
+          </span>
+          <span className="text-body-sm text-secondary">
+            Verified local dispatch with 48-hour warranty reserve.
+          </span>
+        </div>
+        <nav aria-label="Footer policy and support links" className="flex flex-wrap gap-xs">
+          <Link
+            href="/privacy"
+            className="inline-flex items-center min-h-tap-min px-sm rounded-md text-label-sm font-semibold text-secondary hover:text-primary hover:bg-subtle transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <Link
+            href="/terms"
+            className="inline-flex items-center min-h-tap-min px-sm rounded-md text-label-sm font-semibold text-secondary hover:text-primary hover:bg-subtle transition-colors"
+          >
+            Terms
+          </Link>
+          <Link
+            href="/refund-policy"
+            className="inline-flex items-center min-h-tap-min px-sm rounded-md text-label-sm font-semibold text-secondary hover:text-primary hover:bg-subtle transition-colors"
+          >
+            Refund &amp; Warranty Policy
+          </Link>
+          <Link
+            href="/contact"
+            className="inline-flex items-center min-h-tap-min px-sm rounded-md text-label-sm font-semibold text-secondary hover:text-primary hover:bg-subtle transition-colors"
+          >
+            Contact
+          </Link>
+        </nav>
+      </footer>
     </div>
   );
 }

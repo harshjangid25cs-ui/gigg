@@ -419,6 +419,39 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
           </div>
         </section>
       ) : null}
+
+      {/* Policies & Support */}
+      <section className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-sm">
+        <h2 className="text-h3 font-semibold text-primary">
+          Support &amp; Policies
+        </h2>
+        <div className="flex flex-wrap gap-sm">
+          <Link
+            href="/privacy"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-subtle transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <Link
+            href="/terms"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-subtle transition-colors"
+          >
+            Terms of Service
+          </Link>
+          <Link
+            href="/refund-policy"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-subtle transition-colors"
+          >
+            Refund &amp; Warranty Policy
+          </Link>
+          <Link
+            href="/contact"
+            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-subtle transition-colors"
+          >
+            Support &amp; Contact
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }
