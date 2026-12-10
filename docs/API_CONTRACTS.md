@@ -26,7 +26,9 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /jobs/{id}/warranty-claims` | C | `reason`, `claim_photo_path?` | 201 `{claim_id}` | 409 hold already released or claim exists |
 | `POST /jobs/{id}/ratings` | C | `score` 1-5, `comment?` | 201 `{rating_id, job_id, score, comment, created_at}` | 409 already rated; 422 job not payable-complete |
 | `POST /jobs/{id}/disputes` | C, W | `reason`, `evidence_paths?` or `evidence_photo_path?` | 201 `{dispute_id}` | 409 transition not allowed |
-| `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | 403 not on job; 422 invalid location |
+| `POST /incidents` | any | `incident_type`, `job_id?`, `description?`, `location?` | 201 `{incident_id}` | 403 not on job; 422 invalid location; 429 `rate_limited` |
+| `GET /payout-accounts` | W, A | none | 200 `{accounts}` (never `provider_fund_account_id`) | 401; 403 |
+| `POST /payout-accounts` | W, A | `{upi_vpa?, account_holder_name, account_last4?}` | 201 `{account}` | 400; 401; 403 |
 | `POST /societies/{id}/members` | C | `flat_id` | 201 `{member_id, status: "pending"}` | 409 already requested |
 | `POST /members/{id}/decision` | A | `decision` approve or reject | 200 `{status}` | 403 not this society's admin |
 | `POST /drives` | A | `skill_id`, `scheduled_date`, `expires_at`, `society_id?` | 201 `{drive_id, share_link_token}` | 422 invalid dates |
@@ -38,7 +40,9 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `POST /ops/claims/{id}/complete-rework` | O | `rework_cost?` (rupees, default hold) | 200 `{claim_id, status, rework_cost, platform_topup, payout_id, payout_key, job_status}` | 409 conflict; 422 invalid rework cost |
 | `POST /ops/disputes/{id}/resolve` | O | `resolution`, `refund_amount?`, `forfeit_hold?` | 200 `{dispute_id, status, refund_id?, job_status}` | 409 already resolved; 422 invalid refund |
 | `POST /ops/incidents/{id}/resolve` | O | `status` (`investigating` or `resolved`) | 200 `{incident_id, status, resolved_at}` | 409 already resolved |
-| `GET /admin/overview` | O | none | 200 `{settings, skills, services, workers, users, societies, jobs, payments, payouts, refunds}` | 401; 403 |
+| `GET /admin/overview` | O | none | 200 `{settings, skills, services, workers, users, societies, jobs, payments, payouts, payout_accounts, refunds}` | 401; 403 |
+| `PATCH /admin/payout-accounts/{id}` | O | `{is_verified, provider_fund_account_id?}` | 200 `{payout_account}` | 400; 401; 403; 404 |
+| `POST /admin/payouts/{id}/mark-paid` | O | `{utr_number}` | 200 `{payout}` | 400; 401; 403; 404; 409 already paid |
 | `PATCH /admin/settings` | O | `{app_name?, tagline?, city_name?, hero_badge_text?, hero_title?, hero_subtitle?, announcement_banner?, maintenance_mode?, bookings_enabled?, drives_enabled?, poll_interval_ms?, dispatch_config?, worker_share_bps?, warranty_hold_bps?, platform_fee_bps?, default_society_commission_bps?, warranty_hours?, wa_otp_template?, merchant_upi_vpa?, merchant_payee_name?, active_payment_gateway?, upi_auto_confirm?, upi_adjustment_bps?}` | 200 `platform_settings` | 400; 401; 403; 422 |
 | `GET /admin/payments` | O | optional `status?` | 200 `{payments, payable_jobs}` | 401; 403 |
 | `POST /admin/payments/{id}/verify-upi` | O | `{decision: "verified" \| "rejected", notes?}` | 200 `{ok, payment_id, upi_verification_status, payment_status, job_id, job_status}` | 400; 401; 403; 404; 409 already settled/payout processing |
@@ -61,7 +65,7 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `GET /me/jobs` | C, W | optional `status` | 200 list of own jobs | none |
 | `GET /jobs/{id}` | C, W | none | 200 job view for the caller's role (a worker sees customer details only when holding the job); calls `advance_wave` for an open job | 403, 404 |
 | `GET /jobs/{id}/messages` | C, W | optional `cursor?` or `after_created_at`+`after_id`, `limit?` | 200 `{job_id, box_code, channel_closed_at, messages, next_cursor}` | 403 |
-| `POST /jobs/{id}/messages` | C, W | `body?`, `attachment_key?` | 201 | 403; 422 channel closed |
+| `POST /jobs/{id}/messages` | C, W | `body?`, `attachment_key?` | 201 | 403; 422 channel closed; 429 `rate_limited` |
 | `GET /drives/open` | W | none | 200 nearby open drives, redacted | none |
 | `GET /societies/{id}/drives` | A, C (approved) | none | 200 list | 403 |
 | `GET /ops/claims` | O | optional `status` | 200 list | 403 |
@@ -69,9 +73,9 @@ Common codes: `400 validation_failed`, `401 unauthenticated`, `403 forbidden`, `
 | `GET /ops/incidents` | O | optional `status` | 200 list | 403 |
 | `POST /uploads/presign` | C, W | `job_id`, `purpose`, `content_type`, `size` | 201 `{upload_url, object_key, expires_in}` | 403 not on this job; 422 type, size, or state not allowed; 429 `rate_limited` |
 | `POST /files/sign-read` | C, W, O | `object_key` | 200 `{url, expires_in}` | 403 caller cannot read the owning row (or `society_admin`); 404 unknown key; 429 `rate_limited` |
-| `POST /internal/tick` | scheduler | none; header `Authorization: Bearer <CRON_SECRET>` | 200 `{steps}` | 401; 429 `rate_limited` |
+| `POST /internal/tick` | scheduler | none; header `Authorization: Bearer <CRON_SECRET>` | 200 `{steps: {expire_stale_jobs, process_worker_no_shows, advance_wave, release_warranty_hold, pruned_rate_limits, retention_cleanup, payouts}}` | 401; 429 `rate_limited` |
 
-Where an endpoint above takes a file reference (`before_photo_path`, `after_photo_path`, `photo_path`, `claim_photo_path`, `evidence_paths`, `attachment_key`), the value is an R2 object key from `/uploads/presign`. The server verifies it with HEAD before saving.
+Where an endpoint above takes a file reference (`before_photo_path`, `after_photo_path`, `photo_path`, `claim_photo_path`, `evidence_paths`, `attachment_key`), the value is an R2 object key from `/uploads/presign`. The server verifies it with `HeadObject` and image magic-byte inspection (`Range: bytes=0-15`) before saving.
 The request field `attachment_key` maps to the column `job_messages.attachment_path`.
 
 ## Delivery of updates

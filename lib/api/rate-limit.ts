@@ -17,21 +17,41 @@ type CheckRateLimitRow = {
 };
 
 /**
- * Extracts a safe client IP key for rate limiting (`x-forwarded-for` first hop or `x-real-ip`).
- * Always returns a bounded, trimmed identifier (never trusts raw unbounded header strings).
+ * Extracts a bounded client IP identifier for rate limiting.
+ * Prefers platform-injected headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`)
+ * over client-spoofable `x-forwarded-for`. In production, raw `x-forwarded-for` is ignored
+ * unless `TRUSTED_PROXY_HEADER=x-forwarded-for` is explicitly configured.
  */
-export function extractClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim() ?? "";
-    if (first.length > 0 && first.length <= 64) {
-      return first;
-    }
+export function extractClientIp(
+  request: Request,
+  envSource: Record<string, string | undefined> = process.env
+): string {
+  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  if (vercelIp.length > 0 && vercelIp.length <= 64) {
+    return vercelIp;
+  }
+
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (cfIp.length > 0 && cfIp.length <= 64) {
+    return cfIp;
   }
 
   const realIp = request.headers.get("x-real-ip")?.trim() ?? "";
   if (realIp.length > 0 && realIp.length <= 64) {
     return realIp;
+  }
+
+  const nodeEnv = envSource.NODE_ENV ?? process.env.NODE_ENV;
+  const allowXff =
+    nodeEnv !== "production" || envSource.TRUSTED_PROXY_HEADER === "x-forwarded-for";
+  if (allowXff) {
+    const forwarded = request.headers.get("x-forwarded-for");
+    if (forwarded) {
+      const first = forwarded.split(",")[0]?.trim() ?? "";
+      if (first.length > 0 && first.length <= 64) {
+        return first;
+      }
+    }
   }
 
   return "unknown";

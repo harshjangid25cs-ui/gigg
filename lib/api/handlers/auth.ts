@@ -74,6 +74,7 @@ type VerifyOtpRow = {
   full_name: string | null;
   is_new_user: boolean;
   needs_onboarding: boolean;
+  token_version: number;
 };
 
 type CompleteOnboardingRow = {
@@ -82,6 +83,7 @@ type CompleteOnboardingRow = {
   phone: string;
   role: AppRole;
   onboarded_at: Date | string;
+  token_version: number;
 };
 
 function setSessionCookie(
@@ -340,7 +342,7 @@ export function createVerifyOtpHandler(deps: AuthHandlerDeps = {}) {
 
       const verified = await withSystem(async (trx) => {
         const res = await sql<VerifyOtpRow>`
-          SELECT status, user_id, role, full_name, is_new_user, needs_onboarding
+          SELECT status, user_id, role, full_name, is_new_user, needs_onboarding, token_version
           FROM public.verify_otp_challenge(
             ${phone.phoneE164}::varchar,
             ${codeHash}::text,
@@ -398,6 +400,7 @@ export function createVerifyOtpHandler(deps: AuthHandlerDeps = {}) {
           userId: verified.user_id,
           role: verified.role,
           expSeconds,
+          tokenVersion: Number(verified.token_version ?? 1),
         },
         sessionSecret
       );
@@ -436,7 +439,10 @@ export function createOnboardingHandler(deps: AuthHandlerDeps = {}) {
   return async function POST(request: Request): Promise<Response> {
     try {
       const envSource = deps.envSource ?? process.env;
-      const actor = await resolveServerActor(verifier, request);
+      const actor = await resolveServerActor(verifier, request, {
+        dbClient: deps.dbClient,
+        envSource,
+      });
       const body = await parseStrictJsonBody(onboardingBodySchema, request);
 
       if (body.role !== "customer" && body.role !== "worker") {
@@ -460,7 +466,7 @@ export function createOnboardingHandler(deps: AuthHandlerDeps = {}) {
         actor,
         async (trx) => {
           const res = await sql<CompleteOnboardingRow>`
-            SELECT id, full_name, phone, role, onboarded_at
+            SELECT id, full_name, phone, role, onboarded_at, token_version
             FROM public.complete_user_onboarding(
               ${body.full_name}::varchar,
               ${body.role}::public.app_role
@@ -483,6 +489,7 @@ export function createOnboardingHandler(deps: AuthHandlerDeps = {}) {
           userId: onboarded.id,
           role: onboarded.role,
           expSeconds,
+          tokenVersion: Number(onboarded.token_version ?? 1),
         },
         sessionSecret
       );
@@ -517,10 +524,34 @@ export function createOnboardingHandler(deps: AuthHandlerDeps = {}) {
 
 /**
  * Factory for `POST /api/auth/logout`.
+ * Increments `public.users.token_version` when an authenticated actor is resolved,
+ * immediately invalidating all prior cookies before clearing the browser cookie.
  */
 export function createLogoutHandler(deps: AuthHandlerDeps = {}) {
-  return async function POST(): Promise<Response> {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function POST(request?: Request): Promise<Response> {
     const envSource = deps.envSource ?? process.env;
+    if (request) {
+      try {
+        const actor = await resolveServerActor(verifier, request, {
+          dbClient: deps.dbClient,
+          envSource,
+        });
+        if (deps.dbClient || envSource.DATABASE_URL) {
+          await withActor(
+            actor,
+            async (trx) => {
+              await sql`SELECT public.bump_own_token_version()`.execute(trx);
+            },
+            deps.dbClient
+          );
+        }
+      } catch {
+        // Still clear client cookie even if caller's session is already missing/expired
+      }
+    }
+
     const response = NextResponse.json(
       { ok: true },
       {
@@ -541,7 +572,11 @@ export function createGetMeHandler(deps: AuthHandlerDeps = {}) {
 
   return async function GET(request: Request): Promise<Response> {
     try {
-      const actor = await resolveServerActor(verifier, request);
+      const envSource = deps.envSource ?? process.env;
+      const actor = await resolveServerActor(verifier, request, {
+        dbClient: deps.dbClient,
+        envSource,
+      });
 
       const userRow = await withActor(
         actor,

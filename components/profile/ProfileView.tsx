@@ -9,6 +9,17 @@ import { Badge } from "@/components/ui/Badge";
 import { KpiCard } from "@/components/ui/KpiCard";
 import type { AppRole, KycStatus, MembershipStatus } from "@/types/database";
 
+export type ProfilePayoutAccountDto = {
+  id: string;
+  accountType: string;
+  upiVpa: string | null;
+  accountHolderName: string | null;
+  accountLast4: string | null;
+  maskedDestination: string;
+  isDefault: boolean;
+  isVerified: boolean;
+};
+
 export type ProfilePageData = {
   id: string;
   fullName: string;
@@ -16,6 +27,7 @@ export type ProfilePageData = {
   role: AppRole;
   needsOnboarding: boolean;
   memberSinceLabel: string;
+  payoutAccounts?: ProfilePayoutAccountDto[];
   customerSummary?: {
     totalJobs: number;
     memberships: Array<{
@@ -95,6 +107,111 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  const initialAccounts: ProfilePayoutAccountDto[] =
+    data.payoutAccounts ??
+    (data.workerSummary?.payoutAccounts ?? []).map((acct) => ({
+      id: acct.id,
+      accountType: acct.accountType,
+      upiVpa: null,
+      accountHolderName: null,
+      accountLast4: null,
+      maskedDestination: acct.maskedDestination,
+      isDefault: acct.isDefault,
+      isVerified: acct.isVerified,
+    }));
+
+  const [payoutAccounts, setPayoutAccounts] =
+    useState<ProfilePayoutAccountDto[]>(initialAccounts);
+  const [holderName, setHolderName] = useState(data.fullName);
+  const [upiVpa, setUpiVpa] = useState("");
+  const [accountLast4, setAccountLast4] = useState("");
+  const [savingPayout, setSavingPayout] = useState(false);
+  const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [payoutSuccess, setPayoutSuccess] = useState<string | null>(null);
+
+  async function handleSavePayoutAccount(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
+    e.preventDefault();
+    if (savingPayout) return;
+    setSavingPayout(true);
+    setPayoutError(null);
+    setPayoutSuccess(null);
+
+    try {
+      const payload: {
+        account_holder_name: string;
+        upi_vpa?: string;
+        account_last4?: string;
+      } = {
+        account_holder_name: holderName.trim(),
+      };
+      if (upiVpa.trim()) {
+        payload.upi_vpa = upiVpa.trim();
+      }
+      if (accountLast4.trim()) {
+        payload.account_last4 = accountLast4.trim();
+      }
+
+      const res = await fetch("/api/payout-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const body = (await res.json()) as {
+        account?: {
+          id: string;
+          account_type: string;
+          upi_vpa: string | null;
+          account_holder_name: string | null;
+          account_last4: string | null;
+          is_default: boolean;
+          is_verified: boolean;
+        };
+        error?: { message?: string };
+      };
+
+      if (!res.ok || !body.account) {
+        setPayoutError(
+          body.error?.message ?? "Could not save payout account."
+        );
+        return;
+      }
+
+      const saved = body.account;
+      const mapped: ProfilePayoutAccountDto = {
+        id: saved.id,
+        accountType: saved.account_type,
+        upiVpa: saved.upi_vpa,
+        accountHolderName: saved.account_holder_name,
+        accountLast4: saved.account_last4,
+        maskedDestination: saved.upi_vpa
+          ? saved.upi_vpa
+          : saved.account_last4
+            ? `••••${saved.account_last4}`
+            : "Account on file",
+        isDefault: saved.is_default,
+        isVerified: saved.is_verified,
+      };
+
+      setPayoutAccounts((prev) => [
+        mapped,
+        ...prev.map((p) => ({ ...p, isDefault: false })),
+      ]);
+      setUpiVpa("");
+      setAccountLast4("");
+      setPayoutSuccess(
+        "Payout account saved as default. Super Admin verification is pending."
+      );
+      router.refresh();
+    } catch {
+      setPayoutError("Network error while saving payout account.");
+    } finally {
+      setSavingPayout(false);
+    }
+  }
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -314,39 +431,6 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
             />
           </div>
 
-          <div className="flex flex-col gap-xs">
-            <h3 className="text-h3 font-semibold text-primary">
-              Payout Accounts
-            </h3>
-            {data.workerSummary.payoutAccounts.length === 0 ? (
-              <p className="text-body-sm text-secondary">
-                No verified payout account on file yet.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-xs list-none p-0 m-0">
-                {data.workerSummary.payoutAccounts.map((acct) => (
-                  <li
-                    key={acct.id}
-                    className="rounded-md bg-subtle p-sm border border-border flex flex-wrap items-center justify-between gap-sm"
-                  >
-                    <span className="text-body-sm font-semibold text-primary tabular-nums">
-                      {acct.accountType.toUpperCase()} · {acct.maskedDestination}
-                    </span>
-                    <span
-                      className={`rounded-full px-sm py-xs text-label-sm font-semibold ${
-                        acct.isVerified
-                          ? "bg-success-container text-on-success-container border border-success"
-                          : "bg-warning-container text-on-warning-container border border-warning"
-                      }`}
-                    >
-                      {acct.isVerified ? "Verified" : "Pending"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
           <div>
             <Link
               href="/worker"
@@ -391,6 +475,159 @@ export function ProfileView({ data }: { data: ProfilePageData }) {
               Manage Drives &amp; Members
             </Link>
           </div>
+        </section>
+      ) : null}
+
+      {/* Payout Account Section (Worker & Society Admin) */}
+      {data.role === "worker" || data.role === "society_admin" ? (
+        <section
+          aria-labelledby="payout-accounts-heading"
+          className="rounded-lg bg-surface p-md md:p-lg border border-border flex flex-col gap-md"
+        >
+          <div className="flex flex-col gap-xs">
+            <h2
+              id="payout-accounts-heading"
+              className="text-h2 font-semibold text-primary"
+            >
+              Payout Accounts
+            </h2>
+            <p className="text-body-sm text-secondary">
+              Submit your UPI VPA (or last 4 bank digits) for settlement payouts. Super Admin verifies new accounts before disbursement.
+            </p>
+          </div>
+
+          {payoutAccounts.length === 0 ? (
+            <p className="text-body-sm text-secondary">
+              No payout account added yet. Add your UPI VPA below to receive payouts.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-xs list-none p-0 m-0">
+              {payoutAccounts.map((acct) => (
+                <li
+                  key={acct.id}
+                  className="rounded-md bg-subtle p-sm border border-border flex flex-wrap items-center justify-between gap-sm"
+                >
+                  <div className="flex flex-col gap-xs min-w-0">
+                    <span className="text-body-sm font-semibold text-primary tabular-nums break-words">
+                      {acct.accountType.toUpperCase()} · {acct.maskedDestination}
+                    </span>
+                    {acct.accountHolderName ? (
+                      <span className="text-label-sm text-secondary">
+                        Holder: {acct.accountHolderName}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-xs">
+                    {acct.isDefault ? (
+                      <Badge variant="neutral">Default</Badge>
+                    ) : null}
+                    <Badge variant={acct.isVerified ? "success" : "warning"}>
+                      {acct.isVerified ? "Verified" : "Pending Verification"}
+                    </Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {payoutError ? (
+            <div
+              role="alert"
+              className="rounded-md bg-danger-container text-on-danger-container p-sm border border-danger text-body-sm font-semibold flex items-center gap-xs"
+            >
+              <AlertIcon aria-hidden="true" />
+              <span>{payoutError}</span>
+            </div>
+          ) : null}
+
+          {payoutSuccess ? (
+            <div
+              role="status"
+              className="rounded-md bg-success-container text-on-success-container p-sm border border-success text-body-sm font-semibold flex items-center gap-xs"
+            >
+              <CheckIcon aria-hidden="true" />
+              <span>{payoutSuccess}</span>
+            </div>
+          ) : null}
+
+          <form
+            onSubmit={(e) => void handleSavePayoutAccount(e)}
+            className="grid grid-cols-1 md:grid-cols-3 gap-sm items-end pt-sm border-t border-border"
+          >
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="payout-holder-name"
+                className="text-label-sm font-semibold text-primary"
+              >
+                Account Holder Name
+              </label>
+              <input
+                id="payout-holder-name"
+                name="account_holder_name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={holderName}
+                onChange={(e) => setHolderName(e.target.value)}
+                placeholder="Name on bank/UPI"
+                className="min-h-tap-min px-md rounded-md bg-surface border border-border text-body-md text-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="payout-upi-vpa"
+                className="text-label-sm font-semibold text-primary"
+              >
+                UPI VPA
+              </label>
+              <input
+                id="payout-upi-vpa"
+                name="upi_vpa"
+                type="text"
+                value={upiVpa}
+                onChange={(e) => setUpiVpa(e.target.value)}
+                placeholder="e.g. name@okaxis"
+                className="min-h-tap-min px-md rounded-md bg-surface border border-border text-body-md text-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-xs">
+              <label
+                htmlFor="payout-last4"
+                className="text-label-sm font-semibold text-primary"
+              >
+                Bank Last 4 Digits (optional)
+              </label>
+              <input
+                id="payout-last4"
+                name="account_last4"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                pattern="[0-9]{4}"
+                value={accountLast4}
+                onChange={(e) => setAccountLast4(e.target.value)}
+                placeholder="e.g. 4321"
+                className="min-h-tap-min px-md rounded-md bg-surface border border-border text-body-md text-primary tabular-nums"
+              />
+            </div>
+
+            <div className="md:col-span-3 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingPayout}
+                className={`inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md text-label-lg font-semibold w-full md:w-auto transition-colors ${
+                  savingPayout
+                    ? "bg-disabled text-on-disabled cursor-not-allowed"
+                    : "bg-tertiary text-on-tertiary hover:bg-tertiary-container"
+                }`}
+              >
+                {savingPayout ? "Saving Payout Account..." : "Save Payout Account"}
+              </button>
+            </div>
+          </form>
         </section>
       ) : null}
 

@@ -60,6 +60,42 @@ export default async function ProfilePage() {
       memberSinceLabel: formatMemberSince(userRow.created_at),
     };
 
+    if (
+      userRow.role === "worker" ||
+      userRow.role === "society_admin"
+    ) {
+      const accountRows = await trx
+        .selectFrom("payout_accounts")
+        .select([
+          "id",
+          "account_type",
+          "upi_vpa",
+          "account_holder_name",
+          "account_last4",
+          "is_default",
+          "is_verified",
+        ])
+        .where("user_id", "=", actor.userId)
+        .orderBy("is_default", "desc")
+        .orderBy("created_at", "desc")
+        .execute();
+
+      baseData.payoutAccounts = accountRows.map((acct) => ({
+        id: acct.id,
+        accountType: acct.account_type,
+        upiVpa: acct.upi_vpa ?? null,
+        accountHolderName: acct.account_holder_name ?? null,
+        accountLast4: acct.account_last4 ?? null,
+        maskedDestination: acct.upi_vpa
+          ? acct.upi_vpa
+          : acct.account_last4
+            ? `••••${acct.account_last4}`
+            : "Account on file",
+        isDefault: Boolean(acct.is_default),
+        isVerified: Boolean(acct.is_verified),
+      }));
+    }
+
     if (userRow.role === "customer") {
       const [jobsCountRow, membershipRows] = await Promise.all([
         trx
@@ -93,7 +129,7 @@ export default async function ProfilePage() {
         })),
       };
     } else if (userRow.role === "worker") {
-      const [wpRow, accountRows, paidPayoutRows] = await Promise.all([
+      const [wpRow, paidPayoutRows] = await Promise.all([
         trx
           .selectFrom("worker_profiles")
           .select([
@@ -105,19 +141,6 @@ export default async function ProfilePage() {
           ])
           .where("user_id", "=", actor.userId)
           .executeTakeFirst(),
-        trx
-          .selectFrom("payout_accounts")
-          .select([
-            "id",
-            "account_type",
-            "upi_vpa",
-            "account_last4",
-            "is_default",
-            "is_verified",
-          ])
-          .where("user_id", "=", actor.userId)
-          .orderBy("is_default", "desc")
-          .execute(),
         trx
           .selectFrom("payouts")
           .select(["amount"])
@@ -138,16 +161,12 @@ export default async function ProfilePage() {
         avgRating: Number(wpRow?.avg_rating ?? 0),
         ratingCount: wpRow?.rating_count ?? 0,
         paidEarningsPaise,
-        payoutAccounts: accountRows.map((acct) => ({
+        payoutAccounts: (baseData.payoutAccounts ?? []).map((acct) => ({
           id: acct.id,
-          accountType: acct.account_type,
-          maskedDestination: acct.upi_vpa
-            ? acct.upi_vpa
-            : acct.account_last4
-              ? `••••${acct.account_last4}`
-              : "Account on file",
-          isDefault: acct.is_default,
-          isVerified: acct.is_verified,
+          accountType: acct.accountType,
+          maskedDestination: acct.maskedDestination,
+          isDefault: acct.isDefault,
+          isVerified: acct.isVerified,
         })),
       };
     } else if (userRow.role === "society_admin") {

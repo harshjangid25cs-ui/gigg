@@ -181,6 +181,14 @@ async function cleanupFixtures() {
       `DELETE FROM public.societies WHERE admin_user_id = ANY($1::uuid[])`,
       [[E2E_ADM.cust, E2E_ADM.worker, E2E_ADM.superAdmin]]
     );
+    await client.query(
+      `DELETE FROM public.ops_audit_logs WHERE actor_user_id = ANY($1::uuid[]) OR target_id = ANY($1::uuid[])`,
+      [[E2E_ADM.cust, E2E_ADM.worker, E2E_ADM.superAdmin]]
+    );
+    await client.query(
+      `DELETE FROM public.payout_accounts WHERE user_id = ANY($1::uuid[])`,
+      [[E2E_ADM.cust, E2E_ADM.worker, E2E_ADM.superAdmin]]
+    );
     await client.query(`DELETE FROM public.worker_skills WHERE worker_id = $1`, [
       E2E_ADM.worker,
     ]);
@@ -218,7 +226,7 @@ async function seedFixtures() {
   }
 }
 
-function makeCookie(userId: string, role: "customer" | "super_admin") {
+function makeCookie(userId: string, role: "customer" | "worker" | "super_admin") {
   return {
     name: SESSION_COOKIE_NAME,
     value: signSessionToken(
@@ -373,6 +381,66 @@ test.describe("Company Admin Console (/admin) E2E", () => {
       }));
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     } finally {
+      await adminContext.close();
+    }
+  });
+
+  test("worker submits UPI VPA payout account on /profile and super_admin verifies it on /admin", async ({
+    browser,
+  }) => {
+    const workerContext = await browser.newContext({
+      viewport: { width: 360, height: 800 },
+    });
+    const adminContext = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+    });
+
+    try {
+      await workerContext.addCookies([makeCookie(E2E_ADM.worker, "worker")]);
+      const workerPage = await workerContext.newPage();
+
+      await workerPage.goto("/profile");
+      await expect(
+        workerPage.getByRole("heading", { name: "Payout Accounts" })
+      ).toBeVisible();
+
+      const workerAxe = await new AxeBuilder({ page: workerPage }).analyze();
+      expect(workerAxe.violations).toEqual([]);
+
+      await workerPage.getByLabel("Account Holder Name").fill("E2E Admin Worker");
+      await workerPage.getByLabel("UPI VPA").fill("e2eworker@okaxis");
+      await workerPage.getByRole("button", { name: "Save Payout Account" }).click();
+
+      await expect(
+        workerPage.getByText(/e2eworker@okaxis/i)
+      ).toBeVisible();
+      await expect(
+        workerPage.getByText("Pending Verification")
+      ).toBeVisible();
+
+      await adminContext.addCookies([makeCookie(E2E_ADM.superAdmin, "super_admin")]);
+      const adminPage = await adminContext.newPage();
+
+      await adminPage.goto("/admin");
+      await adminPage.getByRole("tab", { name: /Operations & Ledger/i }).click();
+      await expect(
+        adminPage.getByRole("heading", { name: "Payout Accounts Queue" })
+      ).toBeVisible();
+      await expect(
+        adminPage.getByText(/e2eworker@okaxis/i)
+      ).toBeVisible();
+
+      await adminPage.getByRole("button", { name: "Verify Payout Account" }).first().click();
+      await expect(
+        adminPage.getByText("Verified payout account for E2E Admin Worker.")
+      ).toBeVisible();
+
+      await workerPage.reload();
+      await expect(
+        workerPage.getByText("Verified", { exact: true })
+      ).toBeVisible();
+    } finally {
+      await workerContext.close();
       await adminContext.close();
     }
   });

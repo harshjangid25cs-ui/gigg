@@ -51,8 +51,45 @@ export type StorageGateway = {
     expiresInSeconds?: number;
   }): Promise<string>;
   headObject(objectKey: string): Promise<HeadObjectResult>;
+  getObjectPrefix?(objectKey: string, maxBytes?: number): Promise<Uint8Array | null>;
   deleteObject(objectKey: string): Promise<void>;
 };
+
+export function verifyImageMagicBytes(
+  bytes: Uint8Array,
+  contentType: AllowedImageMimeType
+): boolean {
+  if (contentType === "image/jpeg") {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (contentType === "image/png") {
+    return (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (contentType === "image/webp") {
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
 
 export function buildR2Endpoint(accountId: string): string {
   const trimmed = accountId.trim();
@@ -267,6 +304,26 @@ export function createR2StorageGateway(
         })
       );
     },
+
+    async getObjectPrefix(objectKey, maxBytes = 16) {
+      const { env, client } = ensureClient();
+      try {
+        const res = await client.send(
+          new GetObjectCommand({
+            Bucket: env.R2_BUCKET_NAME,
+            Key: objectKey,
+            Range: `bytes=0-${Math.max(15, maxBytes - 1)}`,
+          })
+        );
+        if (!res.Body) {
+          return null;
+        }
+        const bytes = await res.Body.transformToByteArray();
+        return bytes.slice(0, maxBytes);
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -335,6 +392,18 @@ export async function verifyUploadedObject(params: {
       "rule_violation",
       "Uploaded file size exceeds maximum allowed bytes"
     );
+  }
+
+  if (params.storage.getObjectPrefix) {
+    const prefix = await params.storage.getObjectPrefix(params.objectKey, 16);
+    if (!prefix || !verifyImageMagicBytes(prefix, normalizedType)) {
+      await params.storage.deleteObject(params.objectKey).catch(() => {});
+      throw new HttpApiError(
+        422,
+        "rule_violation",
+        "Uploaded file signature does not match declared image content type"
+      );
+    }
   }
 
   return {

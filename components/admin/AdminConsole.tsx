@@ -12,6 +12,8 @@ import { WhatsAppLinkerPanel } from "@/components/ops/WhatsAppLinkerPanel";
 import { AdminUpiPanel } from "@/components/admin/AdminUpiPanel";
 import type {
   AdminOverviewDto,
+  AdminPayoutAccountDto,
+  AdminPayoutDto,
   AdminServiceDto,
   AdminSocietyDto,
   AdminWorkerDto,
@@ -155,6 +157,10 @@ export function AdminConsole({
   );
   const [newFlatBlockBySoc, setNewFlatBlockBySoc] = useState<Record<string, string>>({});
   const [newFlatNumberBySoc, setNewFlatNumberBySoc] = useState<Record<string, string>>({});
+
+  // 6. Payout Accounts & Manual Settlement state
+  const [fundAccountByAcct, setFundAccountByAcct] = useState<Record<string, string>>({});
+  const [utrByPayout, setUtrByPayout] = useState<Record<string, string>>({});
 
   const bpsSum =
     settingsDraft.worker_share_bps +
@@ -682,6 +688,90 @@ export function AdminConsole({
       );
     } catch {
       setErrorMsg("Network error while saving WhatsApp OTP template.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleVerifyPayoutAccount(
+    acct: AdminPayoutAccountDto,
+    isVerified: boolean
+  ) {
+    if (busyKey) return;
+    setBusyKey(`payout-acct-${acct.id}`);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const fundRef = (fundAccountByAcct[acct.id] ?? "").trim();
+      const res = await fetch(`/api/admin/payout-accounts/${acct.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          is_verified: isVerified,
+          ...(fundRef ? { provider_fund_account_id: fundRef } : {}),
+        }),
+      });
+      const body = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setErrorMsg(
+          body.error?.message ?? "Could not update payout account status."
+        );
+        return;
+      }
+      setFundAccountByAcct((prev) => {
+        const next = { ...prev };
+        delete next[acct.id];
+        return next;
+      });
+      await refreshOverview();
+      router.refresh();
+      setSuccessMsg(
+        isVerified
+          ? `Verified payout account for ${acct.full_name}.`
+          : `Marked payout account unverified for ${acct.full_name}.`
+      );
+    } catch {
+      setErrorMsg("Network error while verifying payout account.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleMarkPayoutPaid(po: AdminPayoutDto) {
+    if (busyKey) return;
+    const utr = (utrByPayout[po.id] ?? "").trim();
+    if (!utr) {
+      setErrorMsg("Enter a valid 10-24 character UTR reference first.");
+      return;
+    }
+    setBusyKey(`manual-payout-${po.id}`);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`/api/admin/payouts/${po.id}/mark-paid`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ utr_number: utr }),
+      });
+      const body = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setErrorMsg(
+          body.error?.message ?? "Could not settle payout with UTR."
+        );
+        return;
+      }
+      setUtrByPayout((prev) => {
+        const next = { ...prev };
+        delete next[po.id];
+        return next;
+      });
+      await refreshOverview();
+      router.refresh();
+      setSuccessMsg(
+        `Settled payout for ${po.recipient_name} (UTR ${utr}).`
+      );
+    } catch {
+      setErrorMsg("Network error while recording manual payout UTR.");
     } finally {
       setBusyKey(null);
     }
@@ -2389,19 +2479,49 @@ export function AdminConsole({
                   {overview.payouts.map((po) => (
                     <div
                       key={po.id}
-                      className="rounded-md bg-subtle border border-border p-sm flex items-center justify-between gap-sm"
+                      className="rounded-md bg-subtle border border-border p-sm flex flex-col gap-sm"
                     >
-                      <div className="flex flex-col gap-xs min-w-0">
-                        <span className="text-body-sm font-semibold text-primary">
-                          {po.recipient_name} · {po.payout_type}
-                        </span>
-                        <span className="text-label-sm text-secondary">
-                          {po.status}
+                      <div className="flex items-center justify-between gap-sm">
+                        <div className="flex flex-col gap-xs min-w-0">
+                          <span className="text-body-sm font-semibold text-primary">
+                            {po.recipient_name} · {po.payout_type}
+                          </span>
+                          <span className="text-label-sm text-secondary">
+                            {po.status}
+                            {po.provider_ref ? ` · Ref: ${po.provider_ref}` : ""}
+                          </span>
+                        </div>
+                        <span className="text-body-md font-bold text-primary tabular-nums shrink-0">
+                          {formatRupees(po.amount)}
                         </span>
                       </div>
-                      <span className="text-body-md font-bold text-primary tabular-nums shrink-0">
-                        {formatRupees(po.amount)}
-                      </span>
+
+                      {po.status === "queued" || po.status === "failed" ? (
+                        <div className="flex flex-col sm:flex-row gap-xs pt-xs border-t border-border">
+                          <input
+                            type="text"
+                            aria-label={`Manual UTR for ${po.recipient_name}`}
+                            placeholder="12-digit UTR ref"
+                            maxLength={24}
+                            value={utrByPayout[po.id] ?? ""}
+                            onChange={(e) =>
+                              setUtrByPayout((prev) => ({
+                                ...prev,
+                                [po.id]: e.target.value,
+                              }))
+                            }
+                            className="min-h-tap-min px-md rounded-md bg-surface border border-border text-body-sm text-primary tabular-nums flex-1"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => void handleMarkPayoutPaid(po)}
+                            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-success text-on-success text-label-sm font-semibold hover:bg-tertiary transition-colors shrink-0"
+                          >
+                            Mark Paid Manually
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                   {overview.refunds.map((rf) => (
@@ -2424,6 +2544,106 @@ export function AdminConsole({
               )}
             </Card>
           </div>
+
+          <Card className="flex flex-col gap-md">
+            <SectionHeader
+              eyebrow="Recipient Verification"
+              title="Payout Accounts Queue"
+              description="Verify worker and society admin UPI VPAs before payouts are settled."
+            />
+            {overview.payout_accounts.length === 0 ? (
+              <p className="text-body-md text-secondary">
+                No worker or society admin payout accounts submitted yet.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-sm">
+                {overview.payout_accounts.map((acct) => (
+                  <div
+                    key={acct.id}
+                    className="rounded-md bg-subtle border border-border p-md flex flex-col gap-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-sm">
+                      <div className="flex flex-col gap-xs min-w-0">
+                        <span className="text-h3 font-semibold text-primary">
+                          {acct.full_name} ({acct.role})
+                        </span>
+                        <span className="text-body-sm text-secondary tabular-nums">
+                          {acct.account_type.toUpperCase()} ·{" "}
+                          {acct.upi_vpa ??
+                            (acct.account_last4
+                              ? `••••${acct.account_last4}`
+                              : "Account")}
+                          {acct.account_holder_name
+                            ? ` · Holder: ${acct.account_holder_name}`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-xs">
+                        <Badge variant={acct.is_verified ? "success" : "warning"}>
+                          {acct.is_verified ? "Verified" : "Pending"}
+                        </Badge>
+                        {acct.is_default ? (
+                          <Badge variant="neutral">Default</Badge>
+                        ) : null}
+                        {acct.has_fund_account ? (
+                          <Badge variant="brand">Fund Account Linked</Badge>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col md:flex-row md:items-end gap-sm pt-xs border-t border-border">
+                      <div className="flex flex-col gap-xs flex-1">
+                        <label
+                          htmlFor={`fund-ref-${acct.id}`}
+                          className="text-label-sm font-semibold text-primary"
+                        >
+                          RazorpayX Fund Account ID (optional)
+                        </label>
+                        <input
+                          id={`fund-ref-${acct.id}`}
+                          type="text"
+                          placeholder="fa_..."
+                          maxLength={120}
+                          value={fundAccountByAcct[acct.id] ?? ""}
+                          onChange={(e) =>
+                            setFundAccountByAcct((prev) => ({
+                              ...prev,
+                              [acct.id]: e.target.value,
+                            }))
+                          }
+                          className="min-h-tap-min px-md rounded-md bg-surface border border-border text-body-md text-primary"
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-sm">
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          onClick={() =>
+                            void handleVerifyPayoutAccount(acct, true)
+                          }
+                          className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-success text-on-success text-label-lg font-semibold hover:bg-tertiary transition-colors"
+                        >
+                          Verify Payout Account
+                        </button>
+                        {acct.is_verified ? (
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() =>
+                              void handleVerifyPayoutAccount(acct, false)
+                            }
+                            className="inline-flex items-center justify-center min-h-tap-min px-md py-sm rounded-md bg-danger text-on-danger text-label-lg font-semibold"
+                          >
+                            Revoke Verification
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         </div>
       ) : null}
 

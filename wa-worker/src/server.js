@@ -122,12 +122,7 @@ export async function handleWorkerRequest(req, res, { wa, secret }) {
     const { pathname } = new URL(req.url || "/", "http://127.0.0.1");
 
     if (req.method === "GET" && pathname === "/health") {
-      return sendJson(res, 200, {
-        ok: true,
-        worker: "online",
-        status: wa.state().status,
-        timestamp: new Date().toISOString(),
-      });
+      return sendJson(res, 200, { ok: true });
     }
 
     if (!verifyBearerSecret(req.headers.authorization, secret)) {

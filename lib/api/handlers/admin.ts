@@ -172,6 +172,23 @@ export const createFlatBodySchema = z.strictObject({
   flat_number: z.string().trim().min(1).max(32),
 });
 
+export const verifyPayoutAccountBodySchema = z.strictObject({
+  is_verified: z.boolean(),
+  provider_fund_account_id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .optional(),
+});
+
+export const markPayoutPaidBodySchema = z.strictObject({
+  utr_number: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9]{10,24}$/, "Valid 10-24 character UTR reference required"),
+});
+
 // ==================== DTO TYPES ====================
 
 export type AdminSkillDto = {
@@ -278,8 +295,24 @@ export type AdminPayoutDto = {
   payout_type: PayoutType;
   amount: number;
   status: PayoutStatus;
+  provider_ref: string | null;
   created_at: string;
   processed_at: string | null;
+};
+
+export type AdminPayoutAccountDto = {
+  id: string;
+  user_id: string;
+  full_name: string;
+  role: AppRole;
+  account_type: string;
+  upi_vpa: string | null;
+  account_holder_name: string | null;
+  account_last4: string | null;
+  is_default: boolean;
+  is_verified: boolean;
+  has_fund_account: boolean;
+  created_at: string;
 };
 
 export type AdminRefundDto = {
@@ -302,6 +335,7 @@ export type AdminOverviewDto = {
   jobs: AdminJobDto[];
   payments: AdminPaymentDto[];
   payouts: AdminPayoutDto[];
+  payout_accounts: AdminPayoutAccountDto[];
   refunds: AdminRefundDto[];
   summary: {
     total_users: number;
@@ -445,6 +479,7 @@ export async function fetchAdminOverviewData(
     jobRows,
     paymentRows,
     payoutRows,
+    payoutAccountRes,
     refundRows,
     countsRes,
   ] = await Promise.all([
@@ -620,12 +655,42 @@ export async function fetchAdminOverviewData(
         "p.payout_type",
         "p.amount",
         "p.status",
+        "p.provider_ref",
         "p.created_at",
         "p.processed_at",
       ])
       .orderBy("p.created_at", "desc")
       .limit(50)
       .execute(),
+    sql<{
+      id: string;
+      user_id: string;
+      full_name: string;
+      role: AppRole;
+      account_type: string;
+      upi_vpa: string | null;
+      account_holder_name: string | null;
+      account_last4: string | null;
+      is_default: boolean;
+      is_verified: boolean;
+      has_fund_account: boolean;
+      created_at: Date | string;
+    }>`
+      SELECT
+        id,
+        user_id,
+        full_name,
+        role,
+        account_type,
+        upi_vpa,
+        account_holder_name,
+        account_last4,
+        is_default,
+        is_verified,
+        has_fund_account,
+        created_at
+      FROM public.admin_list_payout_accounts()
+    `.execute(trx),
     trx
       .selectFrom("refunds")
       .select([
@@ -779,8 +844,23 @@ export async function fetchAdminOverviewData(
       payout_type: po.payout_type,
       amount: Number(po.amount),
       status: po.status,
+      provider_ref: po.provider_ref ?? null,
       created_at: toIso(po.created_at),
       processed_at: toIsoOrNull(po.processed_at),
+    })),
+    payout_accounts: payoutAccountRes.rows.map((pa) => ({
+      id: pa.id,
+      user_id: pa.user_id,
+      full_name: pa.full_name,
+      role: pa.role,
+      account_type: pa.account_type,
+      upi_vpa: pa.upi_vpa ?? null,
+      account_holder_name: pa.account_holder_name ?? null,
+      account_last4: pa.account_last4 ?? null,
+      is_default: Boolean(pa.is_default),
+      is_verified: Boolean(pa.is_verified),
+      has_fund_account: Boolean(pa.has_fund_account),
+      created_at: toIso(pa.created_at),
     })),
     refunds: refundRows.map((r) => ({
       id: r.id,
@@ -814,7 +894,10 @@ export function createAdminOverviewHandler(deps: AdminHandlerDeps = {}) {
 
   return async function GET(request: Request): Promise<Response> {
     try {
-      const actor = await resolveServerActor(verifier, request);
+      const actor = await resolveServerActor(verifier, request, {
+        dbClient: deps.dbClient,
+        envSource: deps.envSource,
+      });
       assertSuperAdmin(actor);
 
       const data = await withLiveSuperAdminActor(
@@ -1964,6 +2047,179 @@ export function createAdminSetJobPriceHandler(deps: AdminHandlerDeps = {}) {
           final_price:
             updated.final_price !== null ? Number(updated.final_price) : null,
         },
+        {
+          status: 200,
+          headers: { "Cache-Control": "no-store" },
+        }
+      );
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
+ * Factory for `PATCH /api/admin/payout-accounts/[id]`.
+ */
+export function createAdminVerifyPayoutAccountHandler(
+  deps: AdminHandlerDeps = {}
+) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function PATCH(
+    request: Request,
+    context: RouteContextWithId
+  ): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request, {
+        dbClient: deps.dbClient,
+        envSource: deps.envSource,
+      });
+      assertSuperAdmin(actor);
+
+      const { id: payoutAccountId } = await parseParams(
+        jobIdParamSchema,
+        context.params
+      );
+      const body = await parseStrictJsonBody(
+        verifyPayoutAccountBodySchema,
+        request
+      );
+
+      const account = await withLiveSuperAdminActor(
+        actor,
+        async (trx) => {
+          const res = await sql<{
+            id: string;
+            user_id: string;
+            account_type: string;
+            upi_vpa: string | null;
+            account_holder_name: string | null;
+            account_last4: string | null;
+            is_default: boolean;
+            is_verified: boolean;
+            has_fund_account: boolean;
+            created_at: Date | string;
+          }>`
+            SELECT
+              id,
+              user_id,
+              account_type,
+              upi_vpa,
+              account_holder_name,
+              account_last4,
+              is_default,
+              is_verified,
+              has_fund_account,
+              created_at
+            FROM public.admin_verify_payout_account(
+              ${payoutAccountId}::uuid,
+              ${body.is_verified}::boolean,
+              ${body.provider_fund_account_id ?? null}::text
+            )
+          `.execute(trx);
+
+          const row = res.rows[0];
+          if (!row) {
+            throw new Error("admin_verify_payout_account returned no row");
+          }
+
+          return {
+            id: row.id,
+            user_id: row.user_id,
+            account_type: row.account_type,
+            upi_vpa: row.upi_vpa ?? null,
+            account_holder_name: row.account_holder_name ?? null,
+            account_last4: row.account_last4 ?? null,
+            is_default: Boolean(row.is_default),
+            is_verified: Boolean(row.is_verified),
+            has_fund_account: Boolean(row.has_fund_account),
+            created_at: toIso(row.created_at),
+          };
+        },
+        deps.dbClient
+      );
+
+      safeRevalidateAdminPages();
+      try {
+        revalidatePath("/profile");
+      } catch {
+        // Ignore outside Next request store
+      }
+
+      return NextResponse.json(
+        { payout_account: account },
+        {
+          status: 200,
+          headers: { "Cache-Control": "no-store" },
+        }
+      );
+    } catch (err) {
+      return apiErrorResponse(err);
+    }
+  };
+}
+
+/**
+ * Factory for `POST /api/admin/payouts/[id]/mark-paid`.
+ */
+export function createAdminMarkPayoutPaidHandler(deps: AdminHandlerDeps = {}) {
+  const verifier = deps.verifier ?? defaultSessionVerifier;
+
+  return async function POST(
+    request: Request,
+    context: RouteContextWithId
+  ): Promise<Response> {
+    try {
+      const actor = await resolveServerActor(verifier, request, {
+        dbClient: deps.dbClient,
+        envSource: deps.envSource,
+      });
+      assertSuperAdmin(actor);
+
+      const { id: payoutId } = await parseParams(
+        jobIdParamSchema,
+        context.params
+      );
+      const body = await parseStrictJsonBody(markPayoutPaidBodySchema, request);
+
+      const payout = await withLiveSuperAdminActor(
+        actor,
+        async (trx) => {
+          const res = await sql<{
+            id: string;
+            job_id: string;
+            status: PayoutStatus;
+            provider_ref: string | null;
+            processed_at: Date | string;
+          }>`
+            SELECT id, job_id, status, provider_ref, processed_at
+            FROM public.admin_mark_payout_paid_manually(
+              ${payoutId}::uuid,
+              ${body.utr_number}::text
+            )
+          `.execute(trx);
+
+          const row = res.rows[0];
+          if (!row) {
+            throw new Error("admin_mark_payout_paid_manually returned no row");
+          }
+
+          return {
+            id: row.id,
+            job_id: row.job_id,
+            status: row.status,
+            provider_ref: row.provider_ref ?? null,
+            processed_at: toIso(row.processed_at),
+          };
+        },
+        deps.dbClient
+      );
+
+      safeRevalidateAdminPages();
+
+      return NextResponse.json(
+        { payout },
         {
           status: 200,
           headers: { "Cache-Control": "no-store" },

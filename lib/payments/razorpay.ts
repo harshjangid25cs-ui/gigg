@@ -20,6 +20,33 @@ const RAZORPAYX_PAYOUTS_URL = "https://api.razorpay.com/v1/payouts";
 export const RAZORPAY_SIGNATURE_HEADER = "x-razorpay-signature";
 export const RAZORPAY_EVENT_ID_HEADER = "x-razorpay-event-id";
 
+export class PaymentGatewayUnavailableError extends HttpApiError {
+  constructor(message = "Payment gateway credentials are not configured for production") {
+    super(503, "internal_error", message);
+    this.name = "PaymentGatewayUnavailableError";
+  }
+}
+
+export function isOfflinePaymentsAllowed(
+  envSource: Record<string, string | undefined> = process.env
+): boolean {
+  const nodeEnv = envSource.NODE_ENV ?? process.env.NODE_ENV;
+  if (nodeEnv === "test") {
+    return true;
+  }
+  return nodeEnv !== "production" && envSource.ALLOW_OFFLINE_PAYMENTS_DEV === "true";
+}
+
+export function isRazorpayPayoutConfigured(
+  envSource: Record<string, string | undefined> = process.env
+): boolean {
+  return Boolean(
+    readOptionalNonEmptyString(envSource.RAZORPAY_KEY_ID) &&
+      readOptionalNonEmptyString(envSource.RAZORPAY_KEY_SECRET) &&
+      readOptionalNonEmptyString(envSource.RAZORPAYX_ACCOUNT_NUMBER)
+  );
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
@@ -121,6 +148,11 @@ export class RazorpayPaymentGateway implements PaymentGateway {
     };
 
     if (!keyId || !keySecret) {
+      if (!isOfflinePaymentsAllowed(env)) {
+        throw new PaymentGatewayUnavailableError(
+          "Razorpay order credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured"
+        );
+      }
       return {
         id: deriveDeterministicOfflineOrderId(input),
         provider: "razorpay",
@@ -220,6 +252,11 @@ export class RazorpayPaymentGateway implements PaymentGateway {
     }
 
     if (credCount === 0) {
+      if (!isOfflinePaymentsAllowed(env)) {
+        throw new PaymentGatewayUnavailableError(
+          "RazorpayX payout credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET / RAZORPAYX_ACCOUNT_NUMBER) are not configured"
+        );
+      }
       return {
         id: deriveDeterministicOfflinePayoutId(input),
         provider: "razorpay",

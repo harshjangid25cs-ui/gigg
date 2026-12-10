@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { STORAGE_CONFIG } from "@/lib/config";
+import { stripImageExifToFile } from "@/lib/client-image";
 import { AlertIcon, MessagesIcon, ShieldIcon } from "@/components/shell/Icons";
 import type { JobMessageDto } from "@/lib/api/handlers/messages";
 
@@ -243,7 +244,8 @@ export function JobMessageThread({
   }
 
   async function uploadMessageAttachment(file: File): Promise<string> {
-    const mime = file.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
+    const cleanFile = await stripImageExifToFile(file);
+    const mime = cleanFile.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
     const presignRes = await fetch("/api/uploads/presign", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -251,7 +253,7 @@ export function JobMessageThread({
         job_id: jobId,
         purpose: "message_attachment",
         content_type: mime,
-        size: file.size,
+        size: cleanFile.size,
       }),
     });
 
@@ -270,7 +272,7 @@ export function JobMessageThread({
     const putRes = await fetch(presignPayload.upload_url, {
       method: "PUT",
       headers: { "Content-Type": mime },
-      body: file,
+      body: cleanFile,
     });
 
     if (!putRes.ok) {

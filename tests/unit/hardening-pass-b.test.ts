@@ -68,9 +68,12 @@ describe("Hardening Pass B Unit Guards", () => {
       R2_ENDPOINT_OVERRIDE: "http://127.0.0.1:3006/bucket",
       R2_ACCOUNT_ID: "acct123",
     });
-    expect(origins).toContain("https://*.r2.cloudflarestorage.com");
+    expect(origins).not.toContain("https://*.r2.cloudflarestorage.com");
     expect(origins).toContain("http://127.0.0.1:3006");
     expect(origins).toContain("https://acct123.r2.cloudflarestorage.com");
+
+    const fallbackOrigins = resolveR2CspOrigins({});
+    expect(fallbackOrigins).toContain("https://*.r2.cloudflarestorage.com");
 
     const cspNoRazorpay = buildDocumentCsp({
       nonce: "abc123nonce",

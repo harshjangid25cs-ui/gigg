@@ -140,6 +140,7 @@ Table users {
   phone varchar [unique, not null, note: 'Canonical E.164 +91XXXXXXXXXX']
   role app_role [not null, default: 'customer']
   onboarded_at timestamptz [note: 'NULL until user completes initial customer/worker onboarding']
+  token_version int [not null, default: 1, note: 'Incremented on logout and role mutation for immediate session revocation']
   created_at timestamptz [default: `now()`]
 }
 
@@ -171,6 +172,7 @@ Table payout_accounts {
   user_id uuid [not null, ref: > users.id, note: 'Used by both workers and society admins']
   account_type varchar [not null, note: 'upi | bank_account']
   upi_vpa varchar
+  account_holder_name varchar(120)
   account_last4 varchar(4)
   ifsc varchar(11)
   provider_fund_account_id varchar [unique, note: 'Server-only: RazorpayX / Cashfree beneficiary ID']
@@ -322,6 +324,7 @@ Table jobs {
   channel_closed_at timestamptz [note: 'Set when ephemeral Box closes after warranty/expiry']
   cancelled_at timestamptz
   cancel_reason text
+  retention_purged_at timestamptz [note: 'Set when 90-day closed-job retention purge deletes photos/messages/GPS']
   expires_at timestamptz [note: 'Nullable for queued_for_drive jobs; created_at + 3h for on-demand']
   created_at timestamptz [default: `now()`]
 
@@ -604,6 +607,21 @@ Table rate_limit_buckets {
   bucket text [pk, note: 'Server-only Postgres fixed-window rate limit key; accessed strictly via check_rate_limit()']
   window_started_at timestamptz [not null, default: `now()`]
   hit_count int [not null, default: 1, note: 'CHECK (hit_count >= 1)']
+}
+
+Table ops_audit_logs {
+  id uuid [pk]
+  actor_user_id uuid [not null, ref: > users.id]
+  action varchar(64) [not null]
+  target_table varchar(64) [not null]
+  target_id uuid
+  metadata jsonb [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    created_at
+    (actor_user_id, created_at)
+  }
 }
 
 // Note: public.worker_job_payments is a security_barrier view exposing amounts/method/status columns

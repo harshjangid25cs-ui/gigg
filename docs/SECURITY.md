@@ -6,9 +6,10 @@ Roles: `customer` (C), `worker` (W), `society_admin` (A), `super_admin` (O for o
 |---|---|---|---|---|
 | users | R own | R own | R own | R all |
 | otp_challenges | none (server only) | none (server only) | none (server only) | none (server only) |
+| ops_audit_logs | none | none | none | R (writes via admin RPCs) |
 | public_profiles (view: id, full_name) | R counterparties on shared jobs | R counterparties on shared jobs | R members of own society | R all |
 | device_tokens | RIUD own | RIUD own | RIUD own | none |
-| payout_accounts | R own, safe columns via view; writes server | same | same | R last4 only |
+| payout_accounts | R own, safe columns via view; writes server | R own (safe columns); writes via `upsert_my_payout_account()` | R own (safe columns); writes via `upsert_my_payout_account()` | R via `admin_list_payout_accounts()`; verifies via `admin_verify_payout_account()` (never exposes `provider_fund_account_id`) |
 | worker_profiles | none (assigned worker's name and ratings via `assigned_worker_profiles` view) | R own; U availability and location via function | none | R all; kyc writes server |
 | skills, services | R | R | R | RIUD |
 | worker_skills | none | R own | none | RIUD |
@@ -40,7 +41,8 @@ Any write marked "via function" has no direct grant or policy for `giggs_app`.
 - Enable RLS on every table in the migration that creates it. Add allowed, denied, and unset-actor tests per role.
 - Identity: every request runs in one transaction that first sets `app.user_id` and `app.role` with `set_config(name, value, true)`. Never a session-level `SET`. `app_user_id()` and `app_role()` return null when unset, and every policy and function then denies.
 - Three database roles: `giggs_owner` (owns tables, views, and functions; used only by migrations), `giggs_app` (runtime; `EXECUTE` on functions, `SELECT` and limited writes as the matrix allows), and `giggs_wa_session` (least-privilege WhatsApp worker session role granted `SELECT, INSERT, UPDATE, DELETE` strictly on `public.wa_session_files` and zero other tables/functions).
-- Authoritative live role revocation: `super_admin` handlers (`/api/admin/**`, `/api/ops/**`, `/api/ops/whatsapp`) and SSR admin/ops pages verify live `public.users.role` inside the request transaction so demotion revokes access immediately before cookie expiry.
+- Authoritative live role revocation & session versioning: all authenticated routes validate signed session `tv` (`users.token_version`) and live `public.users.role` via `verify_live_session_state()`, immediately invalidating logged-out cookies (`POST /api/auth/logout`) and role-mutated sessions (`admin_set_user_role`).
+- Upload magic-byte verification & EXIF stripping: R2 uploads verify real JPEG/PNG/WebP header magic bytes (`Range: bytes=0-15` after `HeadObjectCommand`) before database attachment, and client uploaders strip EXIF metadata via `<canvas>` prior to `PUT`.
 - `SECURITY DEFINER` functions bypass RLS, so each checks the actor and role itself and sets `search_path = ''`.
 - A worker never receives customer address, phone, or photos until holding the job. Offers expose service, approximate distance, offered price only.
 - Phone numbers are never exposed to a counterparty. Contact is through `job_messages`.

@@ -1,0 +1,11 @@
+name = "giggs-ops-cron"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# Set non-secret base URLs in Cloudflare Dashboard or override via wrangler secret/vars
+# GIGGS_BASE_URL = "https://your-giggs-app.vercel.app"
+# WA_WORKER_URL = "https://your-wa-worker.onrender.com"

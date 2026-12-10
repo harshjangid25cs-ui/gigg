@@ -90,6 +90,27 @@ function startLoopbackR2Server(port: number): Promise<{
       return;
     }
 
+    if (req.method === "GET") {
+      const obj = store.get(objectKey);
+      if (!obj) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader("Content-Type", obj.contentType);
+      res.setHeader("Content-Length", String(obj.body.length));
+      res.end(obj.body);
+      return;
+    }
+
+    if (req.method === "DELETE") {
+      store.delete(objectKey);
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
     res.statusCode = 405;
     res.end();
   });

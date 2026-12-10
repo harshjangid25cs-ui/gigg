@@ -85,10 +85,8 @@ describe("WhatsApp OTP Sender Worker & Template Unit Tests", () => {
       wa,
     });
     expect(healthRes.status).toBe(200);
-    expect(healthRes.json).toMatchObject({
+    expect(healthRes.json).toEqual({
       ok: true,
-      worker: "online",
-      status: "DISCONNECTED",
     });
 
     const unauthStatus = await invokeWorker({

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { STORAGE_CONFIG } from "@/lib/config";
+import { stripImageExifToFile } from "@/lib/client-image";
 import { AlertIcon, ShieldIcon } from "@/components/shell/Icons";
 import type { SafeJobDto } from "@/lib/api/handlers/jobs";
 
@@ -12,7 +13,8 @@ async function uploadJobEvidencePhoto(
   purpose: "claim_photo" | "dispute_evidence",
   file: File
 ): Promise<string> {
-  const mime = file.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
+  const cleanFile = await stripImageExifToFile(file);
+  const mime = cleanFile.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
   const presignRes = await fetch("/api/uploads/presign", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -20,7 +22,7 @@ async function uploadJobEvidencePhoto(
       job_id: jobId,
       purpose,
       content_type: mime,
-      size: file.size,
+      size: cleanFile.size,
     }),
   });
 
@@ -39,7 +41,7 @@ async function uploadJobEvidencePhoto(
   const putRes = await fetch(presignData.upload_url, {
     method: "PUT",
     headers: { "Content-Type": mime },
-    body: file,
+    body: cleanFile,
   });
 
   if (!putRes.ok) {

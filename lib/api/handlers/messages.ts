@@ -11,6 +11,11 @@ import { TERMINAL_JOB_STATUSES } from "@/lib/config";
 import { withActor, type DbClient } from "@/lib/db";
 import { apiErrorResponse, HttpApiError } from "@/lib/api/errors";
 import {
+  createPgRateLimiter,
+  enforceRateLimit,
+  type RateLimiter,
+} from "@/lib/api/rate-limit";
+import {
   jobIdParamSchema,
   parseParams,
   parseStrictJsonBody,
@@ -29,6 +34,7 @@ export type MessageHandlerDeps = {
   dbClient?: DbClient;
   storage?: StorageGateway;
   envSource?: Record<string, string | undefined>;
+  rateLimiter?: RateLimiter;
 };
 
 export type RouteContextWithId = {
@@ -658,6 +664,16 @@ export function createPostJobMessageHandler(deps: MessageHandlerDeps = {}) {
           storage,
         });
       }
+
+      const limiter =
+        deps.rateLimiter ?? createPgRateLimiter(deps.dbClient, deps.envSource);
+      await enforceRateLimit(limiter, [
+        {
+          bucket: `job-messages:user:${actor.userId}:${jobId}`,
+          limit: 60,
+          windowSeconds: 300,
+        },
+      ]);
 
       const created = await withActor(
         actor,

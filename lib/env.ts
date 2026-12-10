@@ -184,6 +184,27 @@ export function getRazorpayCheckoutKeyId(
 }
 
 /**
+ * Optional operations alert phone number (10 Indian digits or E.164 `+91XXXXXXXXXX`)
+ * used for best-effort WhatsApp notifications on SOS incidents.
+ */
+export function getSuperAdminAlertPhone(
+  envSource: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = envSource.SUPER_ADMIN_ALERT_PHONE?.trim();
+  if (!raw) {
+    return null;
+  }
+  const digits = raw.replace(/\D/g, "");
+  if (/^[6-9]\d{9}$/.test(digits)) {
+    return digits;
+  }
+  if (/^91[6-9]\d{9}$/.test(digits)) {
+    return digits.slice(2);
+  }
+  return null;
+}
+
+/**
  * Server-only accessor for the external WhatsApp OTP worker (`WA_WORKER_URL` + `WA_WORKER_SECRET`).
  * Returns null when `WA_WORKER_URL` is unset so callers can report `{ state: "unconfigured" }`
  * or select the offline/test OTP transport; fails closed if URL is set without a valid 32+ char secret.

@@ -1,7 +1,7 @@
 export function resolveR2CspOrigins(
   envSource: Record<string, string | undefined> = process.env
 ): string[] {
-  const origins = new Set<string>(["https://*.r2.cloudflarestorage.com"]);
+  const origins = new Set<string>();
 
   const override = envSource.R2_ENDPOINT_OVERRIDE?.trim();
   if (override) {
@@ -18,6 +18,8 @@ export function resolveR2CspOrigins(
   const accountId = envSource.R2_ACCOUNT_ID?.trim();
   if (accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
     origins.add(`https://${accountId}.r2.cloudflarestorage.com`);
+  } else if (origins.size === 0) {
+    origins.add("https://*.r2.cloudflarestorage.com");
   }
 
   return Array.from(origins);

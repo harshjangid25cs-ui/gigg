@@ -54,6 +54,12 @@ let runtimeClient: DbClient;
 
 async function cleanupT18AuthFixtures() {
   await ownerPool.query(
+    `DELETE FROM public.rate_limit_buckets
+      WHERE bucket LIKE '%9800001801%'
+         OR bucket LIKE '%9800001802%'
+         OR bucket IN ('send-otp:ip:unknown', 'verify-otp:ip:unknown')`
+  );
+  await ownerPool.query(
     `DELETE FROM public.otp_challenges WHERE phone IN ($1, $2)`,
     [TEST_PHONE_LOCK, TEST_PHONE_ONBOARD]
   );

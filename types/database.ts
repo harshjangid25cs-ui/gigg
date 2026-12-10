@@ -175,12 +175,23 @@ export interface Jobs {
   flat_id: string | null;
   id: Generated<string>;
   location: GeographyPoint;
+  retention_purged_at: Timestamp | null;
   scheduled_for: Timestamp | null;
   service_address: string | null;
   service_id: string;
   status: Generated<JobStatus>;
   warranty_expires_at: Timestamp | null;
   worker_id: string | null;
+}
+
+export interface OpsAuditLogs {
+  action: string;
+  actor_user_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  metadata: Generated<Json>;
+  target_id: string | null;
+  target_table: string;
 }
 
 export interface OtpChallenges {
@@ -224,6 +235,7 @@ export interface Payments {
 }
 
 export interface PayoutAccounts {
+  account_holder_name: string | null;
   account_last4: string | null;
   account_type: string;
   created_at: Generated<Timestamp>;
@@ -378,6 +390,7 @@ export interface Users {
   onboarded_at: Timestamp | null;
   phone: string;
   role: Generated<AppRole>;
+  token_version: Generated<number>;
 }
 
 export interface WarrantyClaims {
@@ -489,6 +502,7 @@ export interface DB {
   job_messages: JobMessages;
   job_offers: JobOffers;
   jobs: Jobs;
+  ops_audit_logs: OpsAuditLogs;
   otp_challenges: OtpChallenges;
   payments: Payments;
   payout_accounts: PayoutAccounts;

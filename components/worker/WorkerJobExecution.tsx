@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { STORAGE_CONFIG, TERMINAL_JOB_STATUSES } from "@/lib/config";
+import { stripImageExifToFile } from "@/lib/client-image";
 import { formatRupees } from "@/lib/format";
 import { JobStatusBadge } from "@/components/jobs/JobStatusBadge";
 import { JobSafetyControls } from "@/components/jobs/JobSafetyControls";
@@ -258,8 +259,9 @@ export function WorkerJobExecution({
     purpose: "after_photo" | "revision_photo",
     file: File
   ): Promise<string> {
+    const cleanFile = await stripImageExifToFile(file);
     const normalizedType =
-      file.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
+      cleanFile.type.split(";")[0]?.trim().toLowerCase() ?? "image/jpeg";
 
     const presignRes = await fetch("/api/uploads/presign", {
       method: "POST",
@@ -268,7 +270,7 @@ export function WorkerJobExecution({
         job_id: job.id,
         purpose,
         content_type: normalizedType,
-        size: file.size,
+        size: cleanFile.size,
       }),
     });
 
@@ -287,7 +289,7 @@ export function WorkerJobExecution({
     const putRes = await fetch(presignBody.upload_url, {
       method: "PUT",
       headers: { "Content-Type": normalizedType },
-      body: file,
+      body: cleanFile,
     });
 
     if (!putRes.ok) {

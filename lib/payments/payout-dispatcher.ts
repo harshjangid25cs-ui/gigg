@@ -2,7 +2,11 @@ import { sql } from "kysely";
 import { withSystem, type DbClient } from "@/lib/db";
 import { rupeesToPaise } from "@/lib/format";
 import type { PaymentGateway, PayoutKind } from "@/lib/payments/gateway";
-import { defaultPaymentGateway } from "@/lib/payments/razorpay";
+import {
+  defaultPaymentGateway,
+  isOfflinePaymentsAllowed,
+  isRazorpayPayoutConfigured,
+} from "@/lib/payments/razorpay";
 
 type ClaimedPayoutItem = {
   payout_id: string;
@@ -58,6 +62,22 @@ export async function dispatchQueuedPayouts(
 ): Promise<PayoutDispatchSummary> {
   const gateway = deps.gateway ?? defaultPaymentGateway;
   const limit = deps.limit ?? 20;
+  const envSource = deps.envSource ?? process.env;
+
+  // Fail closed in production when RazorpayX credentials are absent: leave payouts cleanly queued
+  if (
+    !deps.gateway &&
+    gateway.provider === "razorpay" &&
+    !isRazorpayPayoutConfigured(envSource) &&
+    !isOfflinePaymentsAllowed(envSource)
+  ) {
+    return {
+      claimed: 0,
+      dispatched: 0,
+      skipped_unverified: 0,
+      failed: 0,
+    };
+  }
 
   // Transaction 1: Claim batch with FOR UPDATE SKIP LOCKED and release locks before gateway I/O
   const batch = await withSystem(async (trx) => {
