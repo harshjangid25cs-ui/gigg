@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as z from "zod";
+import { MONEY_CONFIG } from "@/lib/config";
 import { formatRupees } from "@/lib/format";
 import {
   AlertIcon,
@@ -53,17 +54,26 @@ export function BookJobForm({
 }) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [selectedSkill, setSelectedSkill] = useState<string>("all");
+
+  const skillFilters = useMemo(() => {
+    const unique = Array.from(new Set(services.map((s) => s.skill_name)));
+    return unique.sort((a, b) => a.localeCompare(b));
+  }, [services]);
 
   const visibleServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return services;
-    const filtered = services.filter(
-      (s) =>
+    return services.filter((s) => {
+      if (selectedSkill !== "all" && s.skill_name !== selectedSkill) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         s.name.toLowerCase().includes(q) ||
         s.skill_name.toLowerCase().includes(q)
-    );
-    return filtered;
-  }, [services, searchQuery]);
+      );
+    });
+  }, [services, searchQuery, selectedSkill]);
 
   const [selectedServiceId, setSelectedServiceId] = useState<string>(() => {
     const q = initialQuery.trim().toLowerCase();
@@ -217,16 +227,58 @@ export function BookJobForm({
                 className="w-full min-h-tap-min bg-transparent text-body-md text-primary placeholder:text-secondary focus:outline-none"
               />
             </div>
-            {searchQuery.trim() ? (
+            {searchQuery.trim() || selectedSkill !== "all" ? (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedSkill("all");
+                }}
                 className="inline-flex items-center justify-center min-h-tap-min px-md rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-subtle shrink-0"
               >
                 Show all ({services.length})
               </button>
             ) : null}
           </div>
+
+          {skillFilters.length > 1 ? (
+            <div
+              role="group"
+              aria-label="Filter services by skill category"
+              className="flex flex-wrap items-center gap-xs"
+            >
+              <button
+                type="button"
+                aria-pressed={selectedSkill === "all"}
+                onClick={() => setSelectedSkill("all")}
+                className={`inline-flex items-center justify-center min-h-tap-min px-md rounded-full text-label-sm font-semibold transition-colors ${
+                  selectedSkill === "all"
+                    ? "bg-primary text-on-primary border border-primary"
+                    : "bg-subtle text-secondary border border-border hover:text-primary hover:bg-neutral"
+                }`}
+              >
+                All ({services.length})
+              </button>
+              {skillFilters.map((skill) => {
+                const active = selectedSkill === skill;
+                return (
+                  <button
+                    key={skill}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedSkill(skill)}
+                    className={`inline-flex items-center justify-center min-h-tap-min px-md rounded-full text-label-sm font-semibold capitalize transition-colors ${
+                      active
+                        ? "bg-primary text-on-primary border border-primary"
+                        : "bg-subtle text-secondary border border-border hover:text-primary hover:bg-neutral"
+                    }`}
+                  >
+                    {skill.replaceAll("_", " ")}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           {visibleServices.length === 0 ? (
             <div className="rounded-md bg-subtle border border-border p-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
@@ -235,7 +287,10 @@ export function BookJobForm({
               </p>
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedSkill("all");
+                }}
                 className="inline-flex items-center justify-center min-h-tap-min px-md rounded-md bg-surface text-primary border border-border text-label-sm font-semibold hover:bg-neutral"
               >
                 Clear filter
@@ -408,21 +463,32 @@ export function BookJobForm({
                 </p>
               </div>
 
-              <div className="rounded-md bg-subtle border border-border p-md flex items-baseline justify-between gap-sm">
-                <span className="text-body-sm text-secondary">
-                  Rate-card estimate
-                </span>
-                <span className="text-money font-bold text-primary tabular-nums">
-                  {formatRupees(selectedService.base_rate)}
-                </span>
+              <div className="rounded-md bg-subtle border border-border p-md flex flex-col gap-xs">
+                <div className="flex items-baseline justify-between gap-sm">
+                  <span className="text-body-sm text-secondary">
+                    Rate-card estimate
+                  </span>
+                  <span className="text-money font-bold text-primary tabular-nums">
+                    {formatRupees(selectedService.base_rate)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-sm pt-xs border-t border-border">
+                  <span className="text-label-sm text-secondary">
+                    Visit fee (if quote rejected)
+                  </span>
+                  <span className="text-body-sm font-semibold text-primary tabular-nums">
+                    {formatRupees(selectedService.visit_fee)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-sm">
+                  <span className="text-label-sm text-secondary">
+                    Warranty hold protection
+                  </span>
+                  <span className="text-label-sm font-semibold text-success tabular-nums">
+                    {MONEY_CONFIG.warrantyHoldBps / 100}% for {MONEY_CONFIG.warrantyHours}h
+                  </span>
+                </div>
               </div>
-
-              <p className="text-body-sm text-secondary">
-                Visit fee if revised quote is rejected:{" "}
-                <strong className="text-primary tabular-nums">
-                  {formatRupees(selectedService.visit_fee)}
-                </strong>
-              </p>
             </div>
           ) : (
             <p className="text-body-sm text-secondary">

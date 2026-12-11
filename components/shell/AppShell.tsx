@@ -8,9 +8,11 @@ import {
   DEFAULT_PUBLIC_PLATFORM_SETTINGS,
   type PublicPlatformSettingsDto,
 } from "@/lib/platform-settings-types";
+import type { AppRole } from "@/types/database";
 import {
   JobsIcon,
   DrivesIcon,
+  MapPinIcon,
   MessagesIcon,
   ProfileIcon,
   WrenchIcon,
@@ -37,9 +39,11 @@ function isNavItemActive(pathname: string, href: string): boolean {
 export function AppShell({
   children,
   settings = DEFAULT_PUBLIC_PLATFORM_SETTINGS,
+  actorRole = null,
 }: {
   children: React.ReactNode;
   settings?: PublicPlatformSettingsDto;
+  actorRole?: AppRole | null;
 }) {
   const pathname = usePathname();
   const isWideWorkspace =
@@ -66,8 +70,9 @@ export function AppShell({
             </span>
             <span className="truncate">{settings.app_name}</span>
           </Link>
-          <span className="hidden sm:inline-flex items-center rounded-full bg-neutral border border-border px-sm py-xs text-label-sm text-secondary font-semibold">
-            {settings.city_name}
+          <span className="hidden sm:inline-flex items-center gap-xs rounded-full bg-neutral border border-border px-sm py-xs text-label-sm text-secondary font-semibold">
+            <MapPinIcon aria-hidden="true" />
+            <span>{settings.city_name}</span>
           </span>
         </div>
 
@@ -81,11 +86,11 @@ export function AppShell({
             </Link>
           ) : null}
           <Link
-            href="/styleguide"
-            aria-label="Design System Styleguide"
-            className="inline-flex items-center justify-center min-h-tap-min min-w-tap-min px-sm rounded-md border border-border bg-surface text-secondary hover:text-primary hover:bg-subtle text-label-sm font-semibold transition-colors"
+            href={actorRole ? "/profile" : "/login"}
+            className="inline-flex items-center justify-center gap-xs min-h-tap-min min-w-tap-min px-md rounded-md border border-border bg-surface text-primary hover:bg-subtle text-label-sm font-semibold transition-colors"
           >
-            Styleguide
+            <ProfileIcon aria-hidden="true" />
+            <span>{actorRole ? "Account" : "Sign In"}</span>
           </Link>
         </div>
       </header>
@@ -148,38 +153,62 @@ export function AppShell({
 
           <div className="mt-auto pt-md border-t border-border flex flex-col gap-xs">
             <p className="text-label-sm uppercase text-secondary font-semibold px-sm">
-              Workspaces
+              {actorRole === "super_admin" || actorRole === "worker"
+                ? "Workspaces"
+                : "Get Started"}
             </p>
-            <Link
-              href="/worker"
-              className={`flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold transition-colors ${
-                isNavItemActive(pathname, "/worker")
-                  ? "bg-neutral text-primary font-semibold"
-                  : "text-secondary hover:text-primary hover:bg-subtle"
-              }`}
-            >
-              <span>Worker App</span>
-            </Link>
-            <Link
-              href="/ops"
-              className={`flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold transition-colors ${
-                isNavItemActive(pathname, "/ops")
-                  ? "bg-neutral text-primary font-semibold"
-                  : "text-secondary hover:text-primary hover:bg-subtle"
-              }`}
-            >
-              <span>Ops Console</span>
-            </Link>
-            <Link
-              href="/admin"
-              className={`flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold transition-colors ${
-                isNavItemActive(pathname, "/admin")
-                  ? "bg-neutral text-primary font-semibold"
-                  : "text-secondary hover:text-primary hover:bg-subtle"
-              }`}
-            >
-              <span>Company Admin</span>
-            </Link>
+            {actorRole === "worker" || actorRole === "super_admin" ? (
+              <Link
+                href="/worker"
+                className={`flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold transition-colors ${
+                  isNavItemActive(pathname, "/worker")
+                    ? "bg-neutral text-primary font-semibold"
+                    : "text-secondary hover:text-primary hover:bg-subtle"
+                }`}
+              >
+                <span>Worker App</span>
+              </Link>
+            ) : null}
+            {actorRole === "super_admin" ? (
+              <>
+                <Link
+                  href="/ops"
+                  className={`flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold transition-colors ${
+                    isNavItemActive(pathname, "/ops")
+                      ? "bg-neutral text-primary font-semibold"
+                      : "text-secondary hover:text-primary hover:bg-subtle"
+                  }`}
+                >
+                  <span>Ops Console</span>
+                </Link>
+                <Link
+                  href="/admin"
+                  className={`flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold transition-colors ${
+                    isNavItemActive(pathname, "/admin")
+                      ? "bg-neutral text-primary font-semibold"
+                      : "text-secondary hover:text-primary hover:bg-subtle"
+                  }`}
+                >
+                  <span>Company Admin</span>
+                </Link>
+              </>
+            ) : null}
+            {!actorRole ? (
+              <Link
+                href="/login"
+                className="flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold text-secondary hover:text-primary hover:bg-subtle transition-colors"
+              >
+                <span>Join as Customer or Worker</span>
+              </Link>
+            ) : null}
+            {actorRole === "customer" || actorRole === "society_admin" ? (
+              <Link
+                href="/jobs/new"
+                className="flex items-center justify-between min-h-tap-min px-sm rounded-md text-body-sm font-semibold text-secondary hover:text-primary hover:bg-subtle transition-colors"
+              >
+                <span>Book a New Service</span>
+              </Link>
+            ) : null}
           </div>
         </aside>
 

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AppShell } from "@/components/shell/AppShell";
 import { getPublicPlatformSettings } from "@/lib/platform-settings";
+import { getServerComponentActor } from "@/lib/server-auth";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
@@ -29,12 +30,17 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const settings = await getPublicPlatformSettings();
+  const [settings, actor] = await Promise.all([
+    getPublicPlatformSettings(),
+    getServerComponentActor(),
+  ]);
 
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased min-h-[100dvh]">
-        <AppShell settings={settings}>{children}</AppShell>
+        <AppShell settings={settings} actorRole={actor?.role ?? null}>
+          {children}
+        </AppShell>
       </body>
     </html>
   );

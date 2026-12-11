@@ -298,7 +298,9 @@ test.describe("T16 Ratings & In-Job Messaging E2E", () => {
       await custPage.getByRole("button", { name: "Send Message" }).click();
 
       await expect(
-        custPage.getByText("Please confirm valve model photo")
+        custPage
+          .getByTestId("job-messages-list")
+          .getByText("Please confirm valve model photo")
       ).toBeVisible();
       const custImg = custPage.locator(
         'img[alt="Attachment from E2E RM Customer"]'
@@ -314,7 +316,9 @@ test.describe("T16 Ratings & In-Job Messaging E2E", () => {
       await workerPage.setViewportSize({ width: 1280, height: 800 });
       await workerPage.goto(`/messages?jobId=${E2E_RM.job}`);
       await expect(
-        workerPage.getByText("Please confirm valve model photo")
+        workerPage
+          .getByTestId("job-messages-list")
+          .getByText("Please confirm valve model photo")
       ).toBeVisible();
 
       const workerImg = workerPage.locator(
@@ -340,12 +344,16 @@ test.describe("T16 Ratings & In-Job Messaging E2E", () => {
         .fill("Confirmed, valve replacement is complete.");
       await workerPage.getByRole("button", { name: "Send Message" }).click();
       await expect(
-        workerPage.getByText("Confirmed, valve replacement is complete.")
+        workerPage
+          .getByTestId("job-messages-list")
+          .getByText("Confirmed, valve replacement is complete.")
       ).toBeVisible();
 
       // 3. Customer polls reply via live polling without reload
       await expect(
-        custPage.getByText("Confirmed, valve replacement is complete.")
+        custPage
+          .getByTestId("job-messages-list")
+          .getByText("Confirmed, valve replacement is complete.")
       ).toBeVisible({ timeout: 8000 });
 
       // 4. Customer opens /jobs/[id], submits a 4-star rating + comment, and verifies DB trigger update
